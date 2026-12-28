@@ -203,7 +203,7 @@ fun ChoiceSheet(ui: Ui, menu: ChoiceMenu) {
     }
 }
 
-/** A question before something big or final: its title, what happens, Cancel and the action. */
+/** A question before something big or final: its title, what happens, Cancel (or the other answer) and the action. */
 @Composable
 fun ConfirmSheet(ui: Ui, ask: ConfirmAsk) {
     Column(Modifier.padding(bottom = sheetBottom())) {
@@ -213,7 +213,10 @@ fun ConfirmSheet(ui: Ui, ask: ConfirmAsk) {
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
         ) {
-            SheetButton(stringResource(R.string.cancel), filled = false, enabled = true) { ui.closeSheet() }
+            SheetButton(ask.other?.first ?: stringResource(R.string.cancel), filled = false, enabled = true) {
+                ui.closeSheet()
+                ask.other?.second?.invoke()
+            }
             SheetButton(ask.confirm, filled = true, enabled = true) {
                 ui.closeSheet()
                 ask.run()

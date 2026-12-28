@@ -43,7 +43,14 @@ class ChoiceMenu(val title: String, val options: List<Choice>, val pick: (Int) -
 class NameAsk(val title: String, val initial: String, val confirm: String, val hint: Int = R.string.playlist_name, val done: (String) -> Unit)
 
 /** A question before something that cannot be undone, or is big: [run] on [confirm]. */
-class ConfirmAsk(val title: String, val body: String, val confirm: String, val run: () -> Unit)
+class ConfirmAsk(
+    val title: String,
+    val body: String,
+    val confirm: String,
+    /** The other answer, in the place of Cancel, when there are two. Closing the sheet then gives neither. */
+    val other: Pair<String, () -> Unit>? = null,
+    val run: () -> Unit,
+)
 
 /** A text to read in a sheet (what's new in a version). */
 class NotesPage(val title: String, val text: String)

@@ -131,6 +131,14 @@ class PlaybackPrefs(context: Context) {
 
     /** Liked songs are downloaded as they are liked (signed in). */
     val downloadLiked: StateFlow<Boolean> = _downloadLiked.asStateFlow()
+    private val _smartDownloads = MutableStateFlow(false)
+
+    /** The songs played most are kept downloaded ([SmartDownloads]). */
+    val smartDownloads: StateFlow<Boolean> = _smartDownloads.asStateFlow()
+    private val _smartDownloadsCount = MutableStateFlow(SmartDownloads.DEFAULT_COUNT)
+
+    /** How many songs Smart downloads keeps. */
+    val smartDownloadsCount: StateFlow<Int> = _smartDownloadsCount.asStateFlow()
     private val _fadePause = MutableStateFlow(true)
 
     /** The music fades out on pause and back in on play. */
@@ -221,6 +229,9 @@ class PlaybackPrefs(context: Context) {
             _mobileQuality.value = Quality.entries.getOrNull(prefs.getInt(MOBILE_QUALITY, -1))
             _downloadQuality.value = Quality.entries.getOrNull(prefs.getInt(DOWNLOAD_QUALITY, 0)) ?: Quality.Standard
             _downloadLiked.value = prefs.getBoolean(DOWNLOAD_LIKED, false)
+            // The number first: once it is on, the songs are picked.
+            _smartDownloadsCount.value = SmartDownloads.nearest(prefs.getInt(SMART_DOWNLOADS_COUNT, SmartDownloads.DEFAULT_COUNT))
+            _smartDownloads.value = prefs.getBoolean(SMART_DOWNLOADS, false)
             _fadePause.value = prefs.getBoolean(FADE_PAUSE, true)
             _resumeOnOpen.value = prefs.getBoolean(RESUME_ON_OPEN, false)
             _stopWhenClosed.value = prefs.getBoolean(STOP_WHEN_CLOSED, false)
@@ -347,6 +358,16 @@ class PlaybackPrefs(context: Context) {
         scope.launch { prefs.edit { putBoolean(DOWNLOAD_LIKED, on) } }
     }
 
+    fun setSmartDownloads(on: Boolean) {
+        _smartDownloads.value = on
+        scope.launch { prefs.edit { putBoolean(SMART_DOWNLOADS, on) } }
+    }
+
+    fun setSmartDownloadsCount(n: Int) {
+        _smartDownloadsCount.value = n
+        scope.launch { prefs.edit { putInt(SMART_DOWNLOADS_COUNT, n) } }
+    }
+
     fun setFadeWhenPausing(on: Boolean) {
         _fadePause.value = on
         scope.launch { prefs.edit { putBoolean(FADE_PAUSE, on) } }
@@ -429,6 +450,8 @@ class PlaybackPrefs(context: Context) {
         const val MOBILE_QUALITY = "mobileQuality"
         const val DOWNLOAD_QUALITY = "downloadQuality"
         const val DOWNLOAD_LIKED = "downloadLiked"
+        const val SMART_DOWNLOADS = "smartDownloads"
+        const val SMART_DOWNLOADS_COUNT = "smartDownloadsCount"
         const val FADE_PAUSE = "fadeWhenPausing"
         const val RESUME_ON_OPEN = "resumeOnOpen"
         const val STOP_WHEN_CLOSED = "stopWhenClosed"

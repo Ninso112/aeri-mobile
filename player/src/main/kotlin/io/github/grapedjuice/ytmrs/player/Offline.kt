@@ -30,6 +30,7 @@ import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.offline.Downloader
 import androidx.media3.exoplayer.offline.DownloaderFactory
 import androidx.media3.exoplayer.scheduler.Requirements
+import androidx.media3.exoplayer.scheduler.RequirementsWatcher
 import io.github.grapedjuice.ytmrs.innertube.NeedsAccount
 import io.github.grapedjuice.ytmrs.innertube.Track
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +74,9 @@ class Offline internal constructor(private val context: Context, private val ser
     /** The account's liked songs, as last read. */
     val likedIds = LikedIds { File(dir, "liked.json") }
 
+    /** Songs the listener took off the phone while Smart downloads was on: it doesn't bring them back. */
+    val leftOut = LikedIds { File(dir, "smart_left_out.json") }
+
     /** Lists as loaded from the account: their records follow ([DownloadedListsJson.seen]). */
     fun seenLists(seen: List<DownloadedList>) {
         if (seen.isNotEmpty()) index.whenLoaded { lists.seen(seen, it) }
@@ -111,7 +115,14 @@ class Offline internal constructor(private val context: Context, private val ser
     /** The songs kept whole from being played, by id ([SongCache.playable]). */
     val played: StateFlow<Set<String>> get() = services.songCache.playable
 
+    /** The songs that played, or were made ready to, since the app started: one of them may be playing now. */
+    val inUse: Set<String> get() = services.sounds.keys.toSet()
+
     private var managerMade: DownloadManager? = null
+
+    /** There is no unmetered network: what Smart downloads fetches waits, whatever Wi-Fi only is set to. */
+    private var held = false
+    private var watcher: RequirementsWatcher? = null
 
     /** Media3's manager. Made on the main thread (its listeners run there). */
     val manager: DownloadManager
@@ -123,6 +134,10 @@ class Offline internal constructor(private val context: Context, private val ser
         m.minRetryCount = 3
         m.requirements = requirements(services.playbackPrefs.wifiOnly.value)
         _notMet.value = m.notMetRequirements
+        watcher = RequirementsWatcher(context, { _, notMet ->
+            held = notMet != 0
+            holdSmart()
+        }, requirements(wifiOnly = true)).also { held = it.start() != 0 }
         m.addListener(object : DownloadManager.Listener {
             override fun onRequirementsStateChanged(downloadManager: DownloadManager, requirements: Requirements, notMetRequirements: Int) {
                 _notMet.value = notMetRequirements
@@ -171,16 +186,26 @@ class Offline internal constructor(private val context: Context, private val ser
         return m
     }
 
+    /** Stops what Smart downloads has not finished while [held], and lets it go on once not. */
+    @MainThread
+    private fun holdSmart() {
+        val m = managerMade ?: return
+        for (d in index.entries.value) if (d.auto && d.size == 0L) m.setStopReason(d.id, stopReason(auto = true))
+    }
+
+    private fun stopReason(auto: Boolean): Int = if (auto && held) HELD else Download.STOP_REASON_NONE
+
     /**
      * While downloads wait for the network (Wi-Fi only and no Wi-Fi, or a network without
      * internet), a notification says so, unless the download service is up: its own
-     * notification says it then, and one is enough.
+     * notification says it then, and one is enough. Those of Smart downloads wait in silence:
+     * nobody asked for them just now.
      */
     @MainThread
     internal fun showWaiting() {
         val nm = NotificationManagerCompat.from(context)
         val waiting = waitingText(_notMet.value)
-        val n = _states.value.values.count { it.status == DownloadStatus.Queued || it.status == DownloadStatus.Downloading }
+        val n = _states.value.count { (id, s) -> (s.status == DownloadStatus.Queued || s.status == DownloadStatus.Downloading) && index[id]?.auto != true }
         if (waiting == null || n == 0 || DownloadsService.up) {
             nm.cancel(WAITING_ID)
             return
@@ -223,29 +248,62 @@ class Offline internal constructor(private val context: Context, private val ser
         main.postDelayed(poll, POLL_MS)
     }
 
-    /** Downloads [tracks] (once each, whatever list asks), as part of [listId] when given. */
+    /**
+     * Downloads [tracks] (once each, whatever list asks), as part of [listId] when given. [auto]:
+     * Smart downloads asks, not the listener, and only an unmetered network will do.
+     */
     @MainThread
-    fun download(tracks: List<Track>, listId: String? = null) {
+    fun download(tracks: List<Track>, listId: String? = null, auto: Boolean = false) {
+        if (!auto) own(tracks)
         val format = services.playbackPrefs.downloadFormat.value
         val data = requestData(format, services.playbackPrefs.downloadQuality.value)
         val now = System.currentTimeMillis()
         tracks.distinctBy { it.id }.forEachIndexed { i, t ->
             if (_states.value[t.id]?.status == DownloadStatus.Done) return@forEachIndexed
             // Each a millisecond apart, so the list keeps its order newest first.
-            index.add(t, listId, now - i)
+            index.add(t, listId, now - i, auto)
             val request = DownloadRequest.Builder(t.id, ChunkedDataSource.uriFor(t.id))
                 .setCustomCacheKey(t.id)
                 .setData(data.toByteArray())
                 .build()
             _states.value = _states.value + (t.id to DownloadState(DownloadStatus.Queued))
-            DownloadService.sendAddDownload(context, DownloadsService::class.java, request, false)
+            DownloadService.sendAddDownload(context, DownloadsService::class.java, request, stopReason(index[t.id]?.auto == true), false)
         }
         showWaiting()
     }
 
-    /** Takes the songs out of the downloads: their files go. */
+    /** The listener wants [tracks] downloaded: those here already are theirs from now on, not Smart downloads'. */
+    @MainThread
+    fun own(tracks: List<Track>) {
+        val ids = tracks.mapTo(HashSet()) { it.id }
+        index.own(ids)
+        leftOut.remove(ids)
+    }
+
+    /** The listener takes the songs out of the downloads: their files go, and Smart downloads doesn't fetch them again. */
     @MainThread
     fun remove(ids: Collection<String>) {
+        if (services.playbackPrefs.smartDownloads.value) leftOut.add(ids)
+        drop(ids)
+    }
+
+    /** Does what [plan] says, but for songs that became the listener's own since it was made. */
+    @MainThread
+    fun smart(plan: SmartDownloads.Plan) {
+        drop(plan.drop.filter { index[it]?.auto == true })
+        if (plan.fetch.isNotEmpty()) download(plan.fetch, auto = true)
+    }
+
+    /** Smart downloads was turned off: the songs it fetched go, or are the listener's own from now on ([keep]). */
+    @MainThread
+    fun endSmart(keep: Boolean) {
+        if (keep) index.own() else drop(index.entries.value.filter { it.auto }.map { it.id })
+        leftOut.clear()
+    }
+
+    /** Takes the songs out of the downloads: their files go. */
+    @MainThread
+    private fun drop(ids: Collection<String>) {
         for (id in ids) {
             _states.value = _states.value - id
             index.remove(id)
@@ -260,7 +318,7 @@ class Offline internal constructor(private val context: Context, private val ser
     fun cancel(ids: Collection<String>? = null) {
         val running = managerMade?.currentDownloads.orEmpty().filter { it.state != Download.STATE_COMPLETED }.map { it.request.id }
         val pending = _states.value.filter { (_, s) -> s.status != DownloadStatus.Done }.keys + running
-        remove(if (ids == null) pending else pending.filter { it in ids }.toSet())
+        drop(if (ids == null) pending else pending.filter { it in ids }.toSet())
     }
 
     /** Every download goes, and any file left without one. */
@@ -285,11 +343,17 @@ class Offline internal constructor(private val context: Context, private val ser
     @MainThread
     fun resume() {
         manager
-        try {
-            DownloadService.start(context, DownloadsService::class.java)
-        } catch (e: IllegalStateException) {
-            // Not allowed from the background: they resume when the app is next opened.
-            Log.w(TAG, "could not start the downloads service: $e")
+        // The network may be another than last time: what has to wait for Wi-Fi is told so before anything runs.
+        index.whenLoaded {
+            main.post {
+                holdSmart()
+                try {
+                    DownloadService.start(context, DownloadsService::class.java)
+                } catch (e: IllegalStateException) {
+                    // Not allowed from the background: they resume when the app is next opened.
+                    Log.w(TAG, "could not start the downloads service: $e")
+                }
+            }
         }
     }
 
@@ -322,6 +386,9 @@ class Offline internal constructor(private val context: Context, private val ser
         /** Songs downloaded at once, as the desktop app does. */
         const val AT_ONCE = 2
         private const val POLL_MS = 700L
+
+        /** Why Media3 holds a download of Smart downloads: no unmetered network. */
+        private const val HELD = 1
 
         /** The "waiting for Wi-Fi" notification's id (the service's own is [DownloadsService.NOTIFICATION_ID]). */
         private const val WAITING_ID = 2002

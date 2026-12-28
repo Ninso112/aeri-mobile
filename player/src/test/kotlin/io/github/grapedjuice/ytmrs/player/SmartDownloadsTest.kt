@@ -1,0 +1,86 @@
+package io.github.grapedjuice.ytmrs.player
+
+import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.TrackJson
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class SmartDownloadsTest {
+    private val day = 86_400_000L
+    private val now = 1_000 * day
+
+    private fun play(id: String, daysAgo: Int = 0, heardMs: Long = 180_000, lengthMs: Long = 180_000, ended: PlayEnd = PlayEnd.Done) =
+        Play(Track(id, id), now - daysAgo * day - 1, 0, heardMs, lengthMs, ended)
+
+    private fun skip(id: String) = play(id, heardMs = 5_000, ended = PlayEnd.Changed)
+
+    private fun got(id: String, auto: Boolean, size: Long = 9) = Downloaded(Track(id, id), at = 1, size = size, auto = auto)
+
+    private fun plan(
+        plays: List<Play>, count: Int = 2, downloads: List<Downloaded> = emptyList(), wanted: Set<String> = emptySet(),
+        busy: Set<String> = emptySet(), out: (Track) -> Boolean = { false },
+    ) = SmartDownloads.plan(plays, now, count, downloads, wanted, busy, out)
+
+    private fun ids(plays: List<Play>) = SmartDownloads.ranked(plays, now).map { it.id }
+
+    @Test
+    fun oftenAndLatelyComeFirst() {
+        val plays = List(3) { play("often", daysAgo = 2) } + play("once", daysAgo = 1) + List(4) { play("lastYear", daysAgo = 300) }
+        assertEquals(listOf("often", "once", "lastYear"), ids(plays))
+    }
+
+    @Test
+    fun skippedUnheardAndVeryLongOnesAreNotPicked() {
+        val plays = listOf(play("skipped"), skip("skipped"), skip("skipped"), play("mixed"), skip("mixed"), skip("only"), play("mix", heardMs = 300_000, lengthMs = 3_600_000))
+        assertEquals(listOf("mixed"), ids(plays))
+    }
+
+    @Test
+    fun theBestAreFetchedAndTheRestGoes() {
+        val plays = List(3) { play("a") } + List(2) { play("b") } + play("c")
+        val p = plan(plays, downloads = listOf(got("b", auto = true), got("c", auto = true), got("gone", auto = true)))
+        assertEquals(listOf("a"), p.fetch.map { it.id })
+        assertEquals(setOf("c", "gone"), p.drop)
+    }
+
+    @Test
+    fun theListenersOwnAndLikedOnesStayAndDontCount() {
+        val plays = List(4) { play("own") } + List(3) { play("liked") } + List(2) { play("b") } + play("c")
+        val p = plan(plays, downloads = listOf(got("own", auto = false), got("other", auto = false), got("liked", auto = true)), wanted = setOf("liked"))
+        assertEquals(listOf("b", "c"), p.fetch.map { it.id })
+        assertTrue(p.drop.isEmpty())
+    }
+
+    @Test
+    fun whatIsLeftOutMakesRoomAndWhatMayBePlayingStaysForNow() {
+        val plays = List(3) { play("hidden") } + List(2) { play("a") } + play("b")
+        val p = plan(plays, downloads = listOf(got("hidden", auto = true), got("playing", auto = true)), busy = setOf("playing")) { it.id == "hidden" }
+        assertEquals(listOf("a", "b"), p.fetch.map { it.id })
+        assertEquals(setOf("hidden"), p.drop)
+    }
+
+    @Test
+    fun oneThatDidNotFinishIsAskedForAgain() =
+        assertEquals(listOf("a"), plan(listOf(play("a")), downloads = listOf(got("a", auto = true, size = 0))).fetch.map { it.id })
+
+    @Test
+    fun withNoHistoryNothingChanges() =
+        assertEquals(SmartDownloads.Plan(emptyList(), emptySet()), plan(emptyList(), downloads = listOf(got("a", auto = true))))
+
+    @Test
+    fun aSongTheListenerAskedForIsTheirs() {
+        fun after(first: Boolean, second: Boolean) =
+            DownloadsJson.put(DownloadsJson.put(emptyList(), got("a", auto = first)), got("a", auto = second)).single().auto
+        assertTrue(after(first = true, second = true))
+        assertFalse(after(first = true, second = false))
+        assertFalse(after(first = false, second = true))
+        val both = listOf(got("a", auto = true), got("b", auto = true))
+        assertEquals(listOf(false, true), DownloadsJson.own(both, setOf("a")).map { it.auto })
+        assertEquals(listOf(false, false), DownloadsJson.own(both, null).map { it.auto })
+        // It is kept in the file; one written before there was any is the listener's own.
+        assertEquals(both, DownloadsJson.decode(TrackJson.read(TrackJson.write(DownloadsJson.encode(both)))))
+        assertFalse(DownloadsJson.decode(TrackJson.read("""[{"track":{"id":"c","title":"C"},"at":4}]""")).single().auto)
+    }
+}

@@ -510,6 +510,17 @@
     <string name="download_quality_detail">The bitrate songs are saved at. High is 256 kbps, for accounts with YouTube Premium or YouTube Music Premium; others get Standard.</string>
     <string name="download_liked">Download liked songs</string>
     <string name="download_liked_detail">Songs you like are downloaded right away. When this is switched on, and each time the app starts, the liked songs not downloaded yet are too. Signed in only; about 4 MB a song.</string>
+    <string name="smart_downloads">Smart downloads</string>
+    <string name="smart_downloads_detail">Keeps the songs you play most on this phone, picked from your listening history. As you open the app, new ones are downloaded and the ones you play less are removed. On Wi-Fi only. Songs you download yourself always stay.</string>
+    <string name="smart_downloads_count">Songs to keep</string>
+    <string name="smart_downloads_count_detail">About 4 MB a song. Your own downloads don\'t count.</string>
+    <string name="smart_downloads_off_title">Delete the songs too?</string>
+    <plurals name="smart_downloads_off_body">
+        <item quantity="one">Smart downloads will be turned off. It downloaded %d song, which you can keep.</item>
+        <item quantity="other">Smart downloads will be turned off. It downloaded %d songs, which you can keep.</item>
+    </plurals>
+    <string name="smart_downloads_delete">Delete</string>
+    <string name="smart_downloads_keep">Keep</string>
     <string name="toast_kept_downloaded">Kept downloaded: songs you like are downloaded too</string>
     <string name="pick_up_queue">Pick up the queue from other devices</string>
     <string name="pick_up_queue_detail">When nothing is playing here, bring in the queue you last played on your computer or elsewhere, paused. Needs Premium.</string>
