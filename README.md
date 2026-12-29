@@ -68,7 +68,7 @@ Aeri isn't the YouTube Music website in a wrapper. Every page is drawn by the ap
 - **Songs, not music videos:** an official music video plays as its album recording when there is one. For the videos that are left, you can turn on skipping of the parts without music, as marked by SponsorBlock.
 - **Recognize a song:** the button in the search box listens for up to 12 seconds and finds what is playing around you.
 - **Explicit songs:** marked with an E. Hide explicit leaves them out of lists and autoplay, and YouTube's Restricted mode can be turned on as well. You can also hide any song or artist.
-- **Downloads:** songs, albums and playlists for listening offline, with their lyrics, in AAC or Opus, on Wi-Fi only unless you allow mobile data. Signed in, songs you like can download by themselves.
+- **Downloads:** songs, albums and playlists for listening offline, in AAC or Opus, on Wi-Fi only unless you allow mobile data. Signed in, songs you like can download by themselves. Lyrics are fetched along when there are any, and kept for up to 28 days.
 - **Comments:** read a song's comments and replies from Now Playing. Signed in, you can comment, reply and like.
 
 **Lyrics and looks**
