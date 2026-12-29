@@ -58,7 +58,7 @@ Aeri isn't the YouTube Music website in a wrapper. Every page is drawn by the ap
 **Listening**
 - **Your music feed:** quick picks, your mixes, mood filters and a speed dial you can pin songs, albums, playlists and artists to. Hide Home's sections or change their order.
 - **Search and explore:** songs, videos, albums, artists and playlists, plus moods and genres, charts and new releases. Paste or share a link from YouTube Music, YouTube, Spotify, Apple Music, Shazam or TikTok to find what it names.
-- **Your library:** liked songs, playlists, albums, artists, uploads and history from your account. Upload your own songs too. Signed out, likes and playlists are kept on the phone. Turn on podcasts to see shows and episodes too.
+- **Your library:** liked songs, playlists, albums, artists, uploads and history from your account. Upload your own songs too. Give a playlist a picture of your own. Signed out, likes and playlists are kept on the phone. Turn on podcasts to see shows and episodes too.
 - **Song lists:** find, sort or pick several songs in a playlist or album, and drag to reorder the queue and your own playlists. Save the queue as a playlist.
 - **Playback:** song radio, shuffle, Smart shuffle (songs like the one playing mixed in), repeat, repeat a part of a song, autoplay, gapless playback, fade or crossfade of 1 to 12 seconds, skip silence, and a sleep timer that can fade out or finish the song.
 - **Sound:** a 10-band equalizer with ready-made presets, your own, and AutoEq curves for your headphones. It can be kept separately for the phone's speaker, wired headphones and each Bluetooth device. Volume normalization, crossfeed, mono, balance and a night mode are there too.

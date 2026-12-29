@@ -66,10 +66,10 @@ fun Ui.removeFromPlaylist(playlistId: String, name: String, tracks: List<Track>)
 }
 
 /** The Edit playlist sheet for one of the account's playlists. */
-fun Ui.editPlaylist(playlistId: String, title: String, description: String) {
+fun Ui.editPlaylist(playlistId: String, title: String, description: String, thumbs: List<Thumb>) {
     askEdit(
-        EditAsk(title, description) { newTitle, newDescription, privacy ->
-            editor.edit(playlistId, newTitle, newDescription, privacy) { toast(string(it)) }
+        EditAsk(title, description, thumbs) { newTitle, newDescription, privacy, cover ->
+            editor.edit(playlistId, newTitle, newDescription, privacy, cover) { toast(string(it)) }
             toast(string(R.string.toast_playlist_updated))
         },
     )

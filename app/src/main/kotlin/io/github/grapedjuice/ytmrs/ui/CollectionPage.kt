@@ -259,7 +259,7 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             },
             extra = if (own) {
                 listOf(
-                    Action(Icons.Pencil, ui.string(R.string.edit_playlist)) { ui.editPlaylist(route.id, h.title, h.description.orEmpty()) },
+                    Action(Icons.Pencil, ui.string(R.string.edit_playlist)) { ui.editPlaylist(route.id, h.title, h.description.orEmpty(), h.thumbs) },
                     Action(Icons.Trash, ui.string(R.string.delete_playlist), part = MenuPart.Away) { ui.deletePlaylist(route.id, h.title) },
                 )
             } else {
@@ -270,8 +270,9 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             pin = pin,
         )
     }
+    val covers by ui.editor.covers.collectAsState()
     CollectionScreen(
-        entry, route.title.orEmpty(), route.thumbs, c, if (kept != null) Load.Ready(Unit) else load,
+        entry, route.title.orEmpty(), covers[route.id.removePrefix("VL")] ?: route.thumbs, c, if (kept != null) Load.Ready(Unit) else load,
         hasMore = paged?.token != null, failedMore = paged?.failed == true, busy = paged?.busy == true,
         onMore = { src.more() }, onRetry = { src.load() },
     )

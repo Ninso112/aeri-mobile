@@ -1,17 +1,23 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.InnerTube
 import io.github.grapedjuice.ytmrs.innertube.ItemKind
 import io.github.grapedjuice.ytmrs.innertube.Podcasts
 import io.github.grapedjuice.ytmrs.innertube.Privacy
 import io.github.grapedjuice.ytmrs.innertube.Target
+import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.PlaylistPage
 import io.github.grapedjuice.ytmrs.innertube.PlaylistPaging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -40,6 +46,11 @@ class PlaylistEditor(
     }
 
     private val open = HashMap<String, Open>()
+
+    private val _covers = MutableStateFlow<Map<String, List<Thumb>>>(emptyMap())
+
+    /** The covers changed here, by playlist: a page opened from a card still knows the one from before. */
+    val covers: StateFlow<Map<String, List<Thumb>>> = _covers.asStateFlow()
 
     /** [id]'s edits, for the page shown now (a page loaded again starts afresh). */
     private fun opened(id: String): Open {
@@ -99,14 +110,18 @@ class PlaylistEditor(
         change(p, edit, 0, onError) { api.moveInPlaylist(id(playlistId), set, next?.setVideoId) }
     }
 
-    /** Renames the playlist and sets its description (and who can see it, when [privacy] is given). */
-    fun edit(playlistId: String, title: String, description: String, privacy: Privacy?, onError: (Int) -> Unit) {
+    /**
+     * Renames the playlist and sets its description (and who can see it, when [privacy] is given),
+     * then changes its picture, when [cover] is given. A picture that fails leaves the rest as saved.
+     */
+    fun edit(playlistId: String, title: String, description: String, privacy: Privacy?, cover: CoverChange?, onError: (Int) -> Unit) {
         val src = pages.playlist(id(playlistId))
         val before = (src.state.value as? Load.Ready)?.value
         src.update { p -> p.copy(head = p.head.copy(title = title, description = description.ifBlank { null })) }
         scope.launch {
             try {
                 io { api.editPlaylist(id(playlistId), title, description, privacy) }
+                if (cover != null) changeCover(id(playlistId), cover, onError)
                 library.reloadPlaylists()
             } catch (e: CancellationException) {
                 throw e
@@ -114,6 +129,28 @@ class PlaylistEditor(
                 if (before != null) src.update { p -> p.copy(head = p.head.copy(title = before.head.title, description = before.head.description)) }
                 onError(AppModel.messageFor(e))
             }
+        }
+    }
+
+    /** Sends the new picture, and shows the page with what YouTube Music makes of it. */
+    private suspend fun changeCover(id: String, cover: CoverChange, onError: (Int) -> Unit) {
+        try {
+            io { api.setPlaylistCover(id, (cover as? CoverChange.Set)?.jpeg) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onError(AppModel.messageFor(e).takeIf { it != R.string.error_generic } ?: R.string.edit_playlist_picture_failed)
+            return
+        }
+        try {
+            val thumbs = io { api.playlistStart(id) }.thumbs
+            pages.playlist(id).update { p -> p.copy(head = p.head.copy(thumbs = thumbs)) }
+            _covers.update { it + (id to thumbs) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // It is changed all the same: the page asks again when it is opened next.
+            pages.forgetPlaylist(id)
         }
     }
 

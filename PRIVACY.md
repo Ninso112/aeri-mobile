@@ -4,7 +4,7 @@ Aeri for Android has no accounts of its own, no ads, no analytics and no crash r
 
 ## What it connects to
 
-- **YouTube Music, YouTube and Google:** browsing, search, playback and sign-in. Signed in, your likes, playlists and history change in your account. Songs you pick to upload go to that account with their file name.
+- **YouTube Music, YouTube and Google:** browsing, search, playback and sign-in. Signed in, your likes, playlists and history change in your account. Songs you pick to upload go to that account with their file name, and so does a picture you pick as a playlist's cover, without its name or where it was taken.
 - **Lyrics:** the details of the song playing (title, artist, album, length and YouTube ID) go to `lyrics.aerimusic.app`, a cache I run in front of Better Lyrics, with the app's version and processor type. Unison and LRCLib get song details too, and NetEase if you turn it on.
 - **Translation and romanization:** Unison or Google Translate gets the lyric lines. Translation is off until you turn it on; romanization is on by default.
 - **GitHub:** app updates, once a day unless you turn it off, and headphone EQ curves when you pick one.
