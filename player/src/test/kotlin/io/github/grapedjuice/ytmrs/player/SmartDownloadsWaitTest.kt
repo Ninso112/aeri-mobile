@@ -165,6 +165,8 @@ class SmartDownloadsWaitTest {
         until("it to be queued") { state("a") == Download.STATE_QUEUED }
         until("the list to be written") { java.io.File(context.filesDir, "downloads/downloads.json").let { it.exists() && "\"auto\"" in it.readText() } }
         phone.close()
+        // Its process is over: nothing of it hears of the other network.
+        for (c in shadowOf(connectivity).networkCallbacks.toList()) connectivity.unregisterNetworkCallback(c)
         network(mobile = true)
         phone = LinkedPhone(context)
         offline.manager
