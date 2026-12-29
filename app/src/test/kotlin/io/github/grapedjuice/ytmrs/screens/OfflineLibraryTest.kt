@@ -602,6 +602,13 @@ class OfflineLibraryTest : OfflineScreens() {
         library(LibChip.Playlists)
         pick(LibChip.Playlists)
         assertTrue("It says nothing is downloaded over the Downloads playlist", !there(nothing))
+        screen.onNodeWithText(string(R.string.offline_notice)).assertExists()
+        // On a network without internet nothing asks again by itself.
+        online(true)
+        failAll(R.string.error_offline)
+        settle()
+        screen.onNodeWithText(line).assertExists()
+        screen.onNodeWithText(retry).assertExists()
         screen.onNodeWithText("Downloads").performClick()
         assertEquals(Route.Downloads, model.nav.top.route)
     }

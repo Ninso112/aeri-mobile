@@ -87,8 +87,8 @@ class Editing(
 /** Saving an album or someone else's playlist to the library: whether it is saved now, and what a tap does. */
 class SaveToggle(val saved: Boolean, val toggle: () -> Unit)
 
-/** A list that can be downloaded whole: its id ([listId], null for the phone's own), how to get every song, and its [card] for the record kept of it. */
-class Downloadable(val listId: String?, val card: Card? = null, val all: suspend () -> List<Track>?)
+/** A list that can be downloaded whole: its id ([listId], null for the phone's own), how to get every song, and its [card] for the record kept of it. [removeBody] is asked before all of it is taken off the phone, when naming the list says too little. */
+class Downloadable(val listId: String?, val card: Card? = null, val removeBody: String? = null, val all: suspend () -> List<Track>?)
 
 /** What a collection page shows, whichever kind it is. */
 data class Collection(
@@ -699,7 +699,7 @@ private fun DownloadButton(c: Collection, d: Downloadable) {
     val tap: () -> Unit = {
         when {
             p.active > 0 -> ui.cancelDownloads(p.ids)
-            p.all -> ui.removeDownloads(p.ids, ui.string(R.string.remove_downloads_body, c.title))
+            p.all -> ui.removeDownloads(p.ids, d.removeBody ?: ui.string(R.string.remove_downloads_body, c.title))
             else -> ui.downloadAll(d.listId, d.card, d.all)
         }
     }

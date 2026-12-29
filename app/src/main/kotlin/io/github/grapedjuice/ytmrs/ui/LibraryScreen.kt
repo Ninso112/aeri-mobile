@@ -252,7 +252,9 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
     val uploadsLoad = shown.uploads
     // The chip shows downloads, and whether there are any of its kind.
     val downloadsShown = chip in shown.off
-    val noneKept = chip in shown.none
+    // The Downloads playlist's songs.
+    val onPhone = remember(downloaded, content) { content.tracks(downloaded.map { it.track }) }
+    val noneKept = chip in shown.none && !(chip == LibChip.Playlists && onPhone.isNotEmpty())
     val retry: () -> Unit = {
         when (chip) {
             LibChip.Podcasts -> lib.loadPodcasts(again = true)
@@ -342,8 +344,6 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
     // "Find in library" found nothing: its one way on is to look at everything again.
     val notFound: @Composable () -> Unit = { NothingFound(stringResource(R.string.nothing_found)) { find.clearText() } }
     val phone = remember(downloaded) { ListsOnPhone(downloaded) }
-    // The Downloads playlist's songs.
-    val onPhone = remember(downloaded, content) { content.tracks(downloaded.map { it.track }) }
     // What each row is found by when they are sorted by name, for the letter beside the handle.
     val names = remember { RowNames() }
     LazyColumn(state = list, modifier = Modifier.underGlass().fillMaxSize(), contentPadding = if (picks.on) pageEndPadding() else dockPadding()) {
@@ -490,7 +490,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                 } else if (!grid) {
                     item(key = "new") { NewPlaylistRow { ui.newPlaylist(null) } }
                 }
-                if (noneKept && onPhone.isEmpty() && q.isEmpty()) item(key = "offline-none") { nothingKept() }
+                if (noneKept && q.isEmpty()) item(key = "offline-none") { nothingKept() }
             }
             LibChip.Songs -> {
                 items(songs.size, key = { "s-" + songs[it].id }, contentType = { "song" }) { i ->
@@ -1020,7 +1020,7 @@ fun DownloadsPage(entry: Entry, model: AppModel) {
         empty = stringResource(R.string.no_downloads),
         emptyTitle = stringResource(R.string.no_downloads_yet),
         emptyIcon = Icons.Download,
-        download = Downloadable(null) { tracks },
+        download = Downloadable(null, removeBody = pluralString(R.plurals.remove_all_downloads_body, tracks.size, tracks.size)) { tracks },
         downloadsOnly = !online,
     )
     val load: Load<Unit> = if (ready) Load.Ready(Unit) else Load.Loading
