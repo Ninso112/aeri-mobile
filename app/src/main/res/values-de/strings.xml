@@ -568,7 +568,7 @@
 
     <!-- Settings > Playback: the equalizer, speed, and the shuffle options. -->
     <string name="equalizer">Equalizer</string>
-    <string name="equalizer_detail">Passt den Klang von tiefen Bässen bis zu den Höhen an. Das wirkt nur auf deinen Ton. Downloads und andere Teilnehmer einer gemeinsamen Sitzung bleiben unberührt.</string>
+    <string name="equalizer_detail">Passt den Klang von tiefen Bässen bis zu den Höhen an. Das wirkt nur auf deinen Ton. Downloads und andere Teilnehmer einer Hörsession bleiben unberührt.</string>
     <string name="eq_preset">Voreinstellung</string>
     <string name="eq_custom">Benutzerdefiniert</string>
     <string name="eq_flat">Neutral</string>
