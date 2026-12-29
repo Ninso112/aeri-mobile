@@ -72,6 +72,7 @@ class PlaybackService : MediaLibraryService() {
     private var parts: List<PlaybackPart> = emptyList()
     private lateinit var rules: QueueRules
     private lateinit var lastQueue: LastQueuePart
+    private lateinit var staleStreams: StaleStreams
 
     /** The buttons the notification and the system's controls show besides Play and skip. */
     private lateinit var buttons: SessionButtons
@@ -146,6 +147,7 @@ class PlaybackService : MediaLibraryService() {
         rules = QueueRules(services, main)
         lastQueue = LastQueuePart(services, { queueNow(player) }) { queue, play -> putBack(player, queue, play) }
         val plug = PlugPart(this, services, main)
+        staleStreams = StaleStreams(services, main)
         parts = listOf(
             rules,
             lastQueue,
@@ -161,6 +163,7 @@ class PlaybackService : MediaLibraryService() {
             GapPart(services, main),
             plug,
             Crossfader(services, main, fader) { newPlayer(handleAudioFocus = false) },
+            staleStreams,
             LikeWatch(services, main),
             PlayingNowPart(applicationContext, services, main),
             SoundInfoPart(services),
@@ -726,7 +729,9 @@ class PlaybackService : MediaLibraryService() {
             val id = next.mediaId
             return BotCheck.goesOn(
                 signedIn = services.api.account != null,
-                onPhone = services.offline.states.value[id]?.status == DownloadStatus.Done || id in services.songCache.playable.value,
+                // A music video kept as its song is downloaded under the video's id.
+                onPhone = listOfNotNull(id, services.offline.index.keeping(id)?.id).any { services.offline.states.value[it]?.status == DownloadStatus.Done } ||
+                    id in services.songCache.playable.value,
                 source = services.audio.mayHave(next.toTrack()),
                 jam = services.jam.active,
             )
@@ -873,6 +878,7 @@ class PlaybackService : MediaLibraryService() {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 main.post {
+                    staleStreams.networkChanged()
                     // A radio that could not be fetched offline is asked for now.
                     retryRadio(lazy = false)
                     // Played again since the song failed, without trying it again.
@@ -887,7 +893,14 @@ class PlaybackService : MediaLibraryService() {
             }
 
             override fun onLost(network: Network) {
-                main.post { publishWaiting() }
+                main.post {
+                    staleStreams.networkChanged()
+                    publishWaiting()
+                }
+            }
+
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                main.post { staleStreams.networkChanged() }
             }
         }
         val request = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()

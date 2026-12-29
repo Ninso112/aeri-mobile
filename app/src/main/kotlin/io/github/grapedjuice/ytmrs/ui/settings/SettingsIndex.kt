@@ -47,6 +47,7 @@ internal val settingEntries: List<SettingEntry> = listOf(
 
     // Audio quality
     SettingEntry(SettingsPage.AudioQuality, R.string.audio_quality, "sound bitrate kbps 256 128 high standard premium data saver streaming"),
+    SettingEntry(SettingsPage.AudioQuality, R.string.music_premium, "youtube account subscription 256 high not detected", shown = { !signedOut(it) }),
     SettingEntry(SettingsPage.AudioQuality, R.string.audio_quality_mobile, "wifi sound bitrate cellular lte 5g data saver streaming"),
     SettingEntry(SettingsPage.AudioQuality, R.string.normalization, "volume loudness even level normal quiet"),
 
