@@ -216,8 +216,8 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
         val p = paged ?: return@LaunchedEffect
         if (route.id == "LM" || io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) return@LaunchedEffect
         val by = p.head.owners.joinToString(", ") { it.name }
-        val all = if (p.token == null) p.items.map { it.id } else emptyList()
-        ui.offline.seenLists(listOf(DownloadedList(route.id, if (show) SavedKind.Podcast else SavedKind.Playlist, p.head.title, by, p.head.thumbs, all)))
+        val all = if (p.token == null) p.items else emptyList()
+        ui.offline.seenLists(listOf(DownloadedList(route.id, if (show) SavedKind.Podcast else SavedKind.Playlist, p.head.title, by, p.head.thumbs, all.map { it.id })), all)
     }
     val c = kept ?: paged?.let { p ->
         val h = p.head
@@ -506,7 +506,7 @@ private fun startRadio(ui: Ui, mix: String?, first: Track?, name: String) {
 
 /**
  * The page's ⋮ menu: the same as a card's long press (Play, Shuffle, Play next and Add to queue on
- * top, then Go to artist, Start radio, Download, Select songs, Export, Share), with the page's own ([Collection.extra]).
+ * top, then Go to artist, Start radio, Download, Keep downloaded, Select songs, Export, Share), with the page's own ([Collection.extra]).
  */
 private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio: () -> Unit, select: () -> Unit): ActionMenu {
     val any = c.tracks.isNotEmpty()
@@ -525,7 +525,8 @@ private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio
                 Action(Icons.User, ui.string(R.string.go_to_artist), part = MenuPart.Go) { routeFor(a)?.let { ui.go(it) } }
             },
             if (!c.episodes && !c.downloadsOnly) Action(Icons.Radio, ui.string(R.string.start_radio), part = MenuPart.Go) { radio() } else null,
-            c.download?.let { d -> Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.downloadAll(d.listId, d.card, d.all) } },
+            c.download?.let { d -> Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.downloadAll(d.listId, d.card, all = d.all) } },
+            c.download?.let { ui.keepAction(it, enabled = any) },
             selectAction(ui, any, select),
             c.pin?.let { ui.pinAction(it) },
             // Every song in the list's own order, however it is looked at now.
@@ -700,7 +701,7 @@ private fun DownloadButton(c: Collection, d: Downloadable) {
         when {
             p.active > 0 -> ui.cancelDownloads(p.ids)
             p.all -> ui.removeDownloads(p.ids, ui.string(R.string.remove_downloads_body, c.title))
-            else -> ui.downloadAll(d.listId, d.card, d.all)
+            else -> ui.downloadAll(d.listId, d.card, all = d.all)
         }
     }
     HeadButton(label, action, enabled = c.tracks.isNotEmpty(), tap) {

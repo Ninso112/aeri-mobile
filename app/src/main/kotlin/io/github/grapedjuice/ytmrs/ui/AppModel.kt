@@ -39,7 +39,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -429,6 +431,23 @@ class AppModel private constructor(context: Context) {
         }
     }
 
+    init {
+        // The playlists kept downloaded are looked at for new songs as the app comes into view, but
+        // not again within the hour unless one didn't load.
+        scope.launch {
+            val offline = services.offline
+            var at: Long? = null
+            combine(inFront, services.online, offline.ready) { front, online, ready -> front && online && ready }.distinctUntilChanged().collectLatest { go ->
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (!go || at?.let { now - it < KEPT_EVERY_MS } == true) return@collectLatest
+                services.accountLoaded.await()
+                offline.lists.loaded()
+                val kept = offline.lists.entries.value.filter { it.keep }
+                if (kept.map { offline.follow(it, ::allPlaylistTracks) }.all { it }) at = now
+            }
+        }
+    }
+
     /** The tabs' pages and the Search tab's text and results, to keep through the process being ended. */
     fun save(out: android.os.Bundle) {
         out.putString(SAVED_NAV, nav.save())
@@ -490,6 +509,7 @@ class AppModel private constructor(context: Context) {
         private const val SAVED_SEARCHED = "searched"
         private const val MAX_RECENT = 20
         private const val SUGGEST_DELAY_MS = 150L
+        private const val KEPT_EVERY_MS = 60 * 60_000L
 
         @Volatile private var instance: AppModel? = null
 

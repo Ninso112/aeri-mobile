@@ -381,6 +381,10 @@
     <string name="downloaded">Downloaded</string>
     <string name="downloading_n_of_m">Downloading %1$d of %2$d</string>
     <string name="all_downloaded">All songs are on this phone</string>
+    <string name="keep_downloaded">Keep downloaded</string>
+    <string name="stop_keeping_downloaded">Stop keeping downloaded</string>
+    <string name="toast_playlist_kept">Kept downloaded: songs added to this playlist are downloaded too</string>
+    <string name="toast_playlist_not_kept">Songs added from now on aren\'t downloaded. The ones here stay</string>
     <string name="remove_downloads">Remove downloads</string>
     <string name="remove_downloads_title">Remove downloads?</string>
     <string name="remove_downloads_body">The songs of “%1$s” are taken off this phone. They still play online.</string>

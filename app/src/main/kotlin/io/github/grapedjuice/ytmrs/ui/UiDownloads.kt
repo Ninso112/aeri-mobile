@@ -6,6 +6,10 @@ import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
 import io.github.grapedjuice.ytmrs.player.DownloadStatus
+import io.github.grapedjuice.ytmrs.player.DownloadedList
+import io.github.grapedjuice.ytmrs.player.DownloadedListsJson
+import io.github.grapedjuice.ytmrs.player.Offline
+import io.github.grapedjuice.ytmrs.player.SavedKind
 import kotlinx.coroutines.launch
 
 /** Downloads of more songs than this ask first. */
@@ -14,30 +18,34 @@ const val BIG_DOWNLOAD = 100
 /**
  * Downloads [tracks], as part of the album or playlist [listId] when given; [about] is that
  * list's card, and [tracks] then all of it, for its record. More than
- * [BIG_DOWNLOAD] songs ask first. Uploads download only signed in (only the account plays
+ * [BIG_DOWNLOAD] songs ask first. With [keep], the songs that join the list later are downloaded
+ * too ([DownloadedList.keep]). Uploads download only signed in (only the account plays
  * them): signed out they are left out, and a toast says why.
  */
-fun Ui.download(tracks: List<Track>, listId: String? = null, name: String? = null, about: Card? = null) {
+fun Ui.download(tracks: List<Track>, listId: String? = null, name: String? = null, about: Card? = null, keep: Boolean = false) {
     val states = offline.states.value
     val signedIn = library.signedIn
     val wanted = tracks.filter { states[it.id]?.status != DownloadStatus.Done }.distinctBy { it.id }
     val todo = wanted.filter { signedIn || !it.uploaded }
     if (todo.size < wanted.size) toast(string(R.string.upload_download_needs_sign_in))
     // A list with no songs has nothing to show later.
-    val record = about?.takeIf { tracks.isNotEmpty() }?.asDownloadedList(tracks)
+    val record = about?.takeIf { tracks.isNotEmpty() }?.asDownloadedList(tracks)?.copy(keep = keep)
     // With every song on the phone already, the list itself is still noted.
-    if (wanted.isEmpty()) record?.let(offline.lists::put)
+    if (wanted.isEmpty()) {
+        record?.let(offline.lists::put)
+        if (keep) toast(string(R.string.toast_playlist_kept))
+    }
     if (todo.isEmpty()) return
     val go = {
         offline.download(todo, listId)
         record?.let(offline.lists::put)
         // Off Wi-Fi with Wi-Fi only on (or on a network without internet) they wait: say so.
-        val waiting = when (io.github.grapedjuice.ytmrs.player.Offline.waitingText(offline.notMet.value)) {
+        val waiting = when (Offline.waitingText(offline.notMet.value)) {
             null -> null
             io.github.grapedjuice.ytmrs.player.R.string.download_waiting_wifi -> R.plurals.toast_download_waiting_wifi
             else -> R.plurals.toast_download_waiting_network
         }
-        toast(plural(waiting ?: R.plurals.toast_downloading, todo.size, todo.size))
+        toast(if (keep && waiting == null) string(R.string.toast_playlist_kept) else plural(waiting ?: R.plurals.toast_downloading, todo.size, todo.size))
     }
     if (todo.size <= BIG_DOWNLOAD) {
         go()
@@ -73,11 +81,36 @@ private fun Ui.keepImages(urls: List<String>) {
 }
 
 /** Downloads every song of a list, fetched first by [all] (a playlist's beyond what is loaded). */
-fun Ui.downloadAll(listId: String?, about: Card? = null, all: suspend () -> List<Track>?) {
+fun Ui.downloadAll(listId: String?, about: Card? = null, keep: Boolean = false, all: suspend () -> List<Track>?) {
     scope.launch {
         val tracks = all()
-        if (tracks == null) toast(string(R.string.error_generic)) else download(tracks, listId, about = about)
+        if (tracks == null) toast(string(R.string.error_generic)) else download(tracks, listId, about = about, keep = keep)
     }
+}
+
+/** Keep downloaded, for a playlist's menu: on, all of it is downloaded, and later the songs that join it. Null for any other list. */
+internal fun Ui.keepAction(d: Downloadable, enabled: Boolean): Action? {
+    val list = d.card?.asDownloadedList()?.takeIf { it.kind == SavedKind.Playlist } ?: return null
+    if (offline.lists.entries.value.none { it.id == list.id && it.keep }) {
+        return Action(Icons.Refresh, string(R.string.keep_downloaded), enabled) { downloadAll(d.listId, d.card, keep = true, all = d.all) }
+    }
+    return Action(Icons.Refresh, string(R.string.stop_keeping_downloaded)) {
+        offline.lists.stopKeeping(list.id)
+        toast(string(R.string.toast_playlist_not_kept))
+    }
+}
+
+/** Loads [list], kept downloaded, for the songs that joined it; false when it did not load. */
+internal suspend fun Offline.follow(list: DownloadedList, load: suspend (String) -> List<Track>?): Boolean {
+    val tracks = load(list.id) ?: return false
+    seenLists(listOf(list.copy(tracks = tracks.map { it.id })), tracks)
+    return true
+}
+
+/** Songs were added to the playlist [id] here: kept downloaded, it gets them now. */
+internal fun Ui.followKept(id: String) {
+    val list = offline.lists.entries.value.firstOrNull { it.id == DownloadedListsJson.key(id) && it.keep } ?: return
+    scope.launch { offline.follow(list, allTracksOf) }
 }
 
 /** Takes [track] off the phone (or stops its download). */

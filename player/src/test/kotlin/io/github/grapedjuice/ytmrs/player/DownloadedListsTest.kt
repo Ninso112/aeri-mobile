@@ -37,6 +37,40 @@ class DownloadedListsTest {
     }
 
     @Test
+    fun onlyTheSongsThatJoinedAListKeptDownloadedAreNew() {
+        val kept = record.copy(keep = true)
+        val now = record.copy(id = "VLPLmade", tracks = listOf("c", "new", "a", "newer", "new"))
+        assertEquals(setOf("new", "newer"), DownloadedListsJson.joined(listOf(album, kept), now))
+        // Not kept downloaded, not loaded whole, or never downloaded.
+        assertEquals(emptySet(), DownloadedListsJson.joined(listOf(record), now))
+        assertEquals(emptySet(), DownloadedListsJson.joined(listOf(kept), now.copy(tracks = emptyList())))
+        assertEquals(emptySet(), DownloadedListsJson.joined(listOf(album), now))
+    }
+
+    @Test
+    fun aListStaysKeptDownloadedUntilItIsTurnedOff() = runBlocking {
+        val file = newFile()
+        val store = DownloadedLists { file }
+        val new = mutableListOf<Pair<String, Set<String>>>()
+        store.put(record.copy(keep = true))
+        // Downloaded again, and seen with a new song, twice: it is new once.
+        store.put(record)
+        repeat(2) { store.seen(listOf(record.copy(tracks = record.tracks + "d")), emptyList()) { id, ids -> new += id to ids } }
+        store.loaded()
+        assertEquals(listOf("PLmade" to setOf("d")), new)
+        val again = DownloadedLists { file }
+        again.loaded()
+        assertTrue(again.entries.value.single().keep)
+        again.stopKeeping("VLPLmade")
+        again.seen(listOf(record.copy(tracks = listOf("e"))), emptyList()) { id, ids -> new += id to ids }
+        again.loaded()
+        assertFalse(again.entries.value.single().keep)
+        assertEquals(1, new.size)
+        file.delete()
+        Unit
+    }
+
+    @Test
     fun aMissingOrBrokenFileReadsAsNothing() {
         assertEquals(emptyList(), DownloadedListsJson.decode(null))
         assertEquals(emptyList(), read(""))

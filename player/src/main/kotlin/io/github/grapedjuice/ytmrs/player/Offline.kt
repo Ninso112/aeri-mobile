@@ -73,9 +73,19 @@ class Offline internal constructor(private val context: Context, private val ser
     /** The account's liked songs, as last read. */
     val likedIds = LikedIds { File(dir, "liked.json") }
 
-    /** Lists as loaded from the account: their records follow ([DownloadedListsJson.seen]). */
-    fun seenLists(seen: List<DownloadedList>) {
-        if (seen.isNotEmpty()) index.whenLoaded { lists.seen(seen, it) }
+    /**
+     * Lists as loaded from the account: their records follow ([DownloadedListsJson.seen]). With
+     * their [tracks], the songs that joined a list kept downloaded are downloaded. Only those: one
+     * taken off the phone stays off.
+     */
+    fun seenLists(seen: List<DownloadedList>, tracks: List<Track> = emptyList()) {
+        if (seen.isEmpty()) return
+        index.whenLoaded { downloads ->
+            lists.seen(seen, downloads) { listId, joined ->
+                val new = tracks.filter { it.id in joined }
+                main.post { download(new.filter { index[it.id] == null }, listId) }
+            }
+        }
     }
 
     private fun pruneLists() = index.whenLoaded { lists.prune { index.entries.value.mapTo(HashSet()) { it.id } } }
