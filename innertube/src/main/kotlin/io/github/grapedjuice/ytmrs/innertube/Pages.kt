@@ -84,7 +84,7 @@ data class CardPage(val cards: List<Card>, val continuation: String?)
 enum class ArtistShelfKind {
     Albums, Singles, Videos, Playlists, Artists, Other,
 
-    /** Some of the artist's songs in the account's library ("From your library"); signed in only. */
+    /** Some of the artist's songs and albums in the account's library ("From your library"); signed in only. */
     Library,
 }
 

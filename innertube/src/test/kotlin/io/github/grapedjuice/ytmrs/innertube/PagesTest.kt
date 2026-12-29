@@ -310,14 +310,17 @@ class PagesTest {
         fun song(id: String) = """{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Song $id"}]},"navigationEndpoint":{"watchEndpoint":{"videoId":"$id"}}}}"""
         fun shelf(title: String, cards: String) =
             """{"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":[$title]}}},"contents":[$cards]}}"""
+        // An album saved there comes among the songs: first, it doesn't make the shelf one of their releases.
+        val album = """{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Record"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"MPREb_1","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_ALBUM"}}}}}}"""
         // Known by where its title leads, whatever the language.
         val mine = """{"text":"Aus deiner Mediathek","navigationEndpoint":{"browseEndpoint":{"browseId":"MPLAUCa","params":"ggMCCAI%3D"}}}"""
         val header = """{"musicImmersiveHeaderRenderer":{"title":{"runs":[{"text":"Ann"}]}}}"""
-        val a = PageParse.artist(json(sections("${shelf("""{"text":"Videos"}""", song("v"))},${shelf(mine, "${song("a")},${song("b")}")}", header)), "UCa")!!
+        val a = PageParse.artist(json(sections("${shelf("""{"text":"Videos"}""", song("v"))},${shelf(mine, "$album,${song("a")},${song("b")}")}", header)), "UCa")!!
         assertEquals(listOf(ArtistShelfKind.Videos, ArtistShelfKind.Library), a.shelves.map { it.kind })
         val shelf = a.shelf(ArtistShelfKind.Library)!!
         assertEquals("Aus deiner Mediathek", shelf.title)
-        assertEquals(listOf("a", "b"), shelf.cards.map { (it.target as Target.Song).track.id })
+        assertEquals(Target.Album("MPREb_1"), shelf.cards.first().target)
+        assertEquals(listOf("a", "b"), shelf.cards.drop(1).map { (it.target as Target.Song).track.id })
         assertEquals("MPLAUCa", shelf.more?.browseId)
         // Signed out there is none.
         assertNull(PageParse.artist(fixture("artist"), "x")!!.shelf(ArtistShelfKind.Library))
