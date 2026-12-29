@@ -14,6 +14,7 @@ import io.github.grapedjuice.ytmrs.innertube.PlaylistPaging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -134,6 +135,7 @@ class PlaylistEditor(
 
     /** Sends the new picture, and shows the page with what YouTube Music makes of it. */
     private suspend fun changeCover(id: String, cover: CoverChange, onError: (Int) -> Unit) {
+        val before = (pages.playlist(id).state.value as? Load.Ready)?.value?.head?.thumbs
         try {
             io { api.setPlaylistCover(id, (cover as? CoverChange.Set)?.jpeg) }
         } catch (e: CancellationException) {
@@ -143,7 +145,7 @@ class PlaylistEditor(
             return
         }
         try {
-            val thumbs = io { api.playlistStart(id) }.thumbs
+            val thumbs = changedFrom(before) { io { api.playlistStart(id) }.thumbs }
             pages.playlist(id).update { p -> p.copy(head = p.head.copy(thumbs = thumbs)) }
             _covers.update { it + (id to thumbs) }
         } catch (e: CancellationException) {
@@ -242,6 +244,19 @@ class PlaylistEditor(
         Card(title, owner, thumbs, Target.Playlist(id), round = false, kind = if (Podcasts.isShow(id)) ItemKind.Podcast else ItemKind.Playlist, detail = owner)
 
     companion object {
+        /** The waits before a changed cover is asked for again, while the one from before still comes. */
+        private val COVER_WAITS_MS = listOf(1_000L, 2_000L, 4_000L)
+
+        /** What [read] gives once it is no longer [before], or at last all the same: YouTube Music may answer with the old cover for a moment. */
+        internal suspend fun <T> changedFrom(before: T?, waitsMs: List<Long> = COVER_WAITS_MS, read: suspend () -> T): T {
+            for (wait in waitsMs) {
+                val now = read()
+                if (now != before) return now
+                delay(wait)
+            }
+            return read()
+        }
+
         /** The playlists that cannot be edited by hand: Liked Music, mixes, Episodes for later. */
         fun editable(id: String): Boolean = id != "LM" && id != "SE" && !id.startsWith("RD")
     }
