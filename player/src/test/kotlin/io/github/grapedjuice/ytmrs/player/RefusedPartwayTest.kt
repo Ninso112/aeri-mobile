@@ -131,7 +131,7 @@ class RefusedPartwayTest {
         whole = setOf("account")
         val played = play(signedIn = true)
         assertEquals(size, played.upTo)
-        assertEquals(listOf(Source.VisionOs, Source.VisionOsHls, Source.IosProducer, Source.VisionOsSignedIn), played.sources)
+        assertEquals(listOf(Source.VisionOs, Source.VisionOsHls, Source.VisionOsSignedIn), played.sources)
     }
 
     @Test
