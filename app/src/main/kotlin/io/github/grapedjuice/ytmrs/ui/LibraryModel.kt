@@ -380,7 +380,7 @@ class LibraryModel(
      * song already adds nothing and [duplicate] is called instead, for the listener to choose
      * ([addAnyway]); without [duplicate] the song is left out and the toast says so.
      */
-    fun addTo(to: PlaylistChoice, t: Track, duplicate: (() -> Unit)? = null, done: (String) -> Unit) {
+    fun addTo(to: PlaylistChoice, t: Track, duplicate: (() -> Unit)? = null, added: () -> Unit = {}, done: (String) -> Unit) {
         if (to.local) {
             val added = playlists.add(to.id, t)
             done(app.getString(if (added) R.string.toast_added_to_playlist else R.string.toast_already_in_playlist, to.name))
@@ -390,7 +390,10 @@ class LibraryModel(
             try {
                 val how = if (duplicate != null) Dedupe.Check else Dedupe.Drop
                 when (io { api.addToPlaylist(to.id, listOf(t.id), how) }) {
-                    AddResult.Added -> done(app.getString(R.string.toast_added_to_playlist, to.name))
+                    AddResult.Added -> {
+                        added()
+                        done(app.getString(R.string.toast_added_to_playlist, to.name))
+                    }
                     AddResult.HasDuplicates -> duplicate?.invoke() ?: done(app.getString(R.string.toast_already_in_playlist, to.name))
                 }
             } catch (e: CancellationException) {
@@ -405,7 +408,7 @@ class LibraryModel(
      * Adds [tracks] to every one of [to], leaving out the ones a playlist has already; [done]
      * gets the toast's words: what went in, or why nothing did.
      */
-    fun addAll(to: List<PlaylistChoice>, tracks: List<Track>, done: (String) -> Unit) {
+    fun addAll(to: List<PlaylistChoice>, tracks: List<Track>, onAdded: (PlaylistChoice) -> Unit = {}, done: (String) -> Unit) {
         val songs = tracks.distinctBy { it.id }
         if (to.isEmpty() || songs.isEmpty()) return
         scope.launch {
@@ -419,6 +422,7 @@ class LibraryModel(
                     try {
                         // YouTube Music does not say how many it had.
                         io { api.addToPlaylist(p.id, songs.map { it.id }, Dedupe.Drop) }
+                        onAdded(p)
                         songs.size
                     } catch (e: CancellationException) {
                         throw e
@@ -444,10 +448,11 @@ class LibraryModel(
     }
 
     /** Adds [t] to [to] again, though it has it (the listener said to). */
-    fun addAnyway(to: PlaylistChoice, t: Track, done: (String) -> Unit) {
+    fun addAnyway(to: PlaylistChoice, t: Track, added: () -> Unit = {}, done: (String) -> Unit) {
         scope.launch {
             try {
                 io { api.addToPlaylist(to.id, listOf(t.id), Dedupe.Add) }
+                added()
                 done(app.getString(R.string.toast_added_to_playlist, to.name))
             } catch (e: CancellationException) {
                 throw e

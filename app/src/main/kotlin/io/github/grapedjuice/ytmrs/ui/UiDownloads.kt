@@ -2,6 +2,7 @@ package io.github.grapedjuice.ytmrs.ui
 
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
+import io.github.grapedjuice.ytmrs.innertube.Podcasts
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
@@ -88,29 +89,39 @@ fun Ui.downloadAll(listId: String?, about: Card? = null, keep: Boolean = false, 
     }
 }
 
-/** Keep downloaded, for a playlist's menu: on, all of it is downloaded, and later the songs that join it. Null for any other list. */
-internal fun Ui.keepAction(d: Downloadable, enabled: Boolean): Action? {
-    val list = d.card?.asDownloadedList()?.takeIf { it.kind == SavedKind.Playlist } ?: return null
-    if (offline.lists.entries.value.none { it.id == list.id && it.keep }) {
-        return Action(Icons.Refresh, string(R.string.keep_downloaded), enabled) { downloadAll(d.listId, d.card, keep = true, all = d.all) }
+/**
+ * Keep downloaded, for the menu of the playlist [id]: on, all of it ([d]) is downloaded, and later
+ * the songs that join it. While it is on, the way to turn it off, which needs nothing of the list
+ * loaded. Null for any other list, and for lists of episodes.
+ */
+internal fun Ui.keepAction(id: String?, d: Downloadable?, enabled: Boolean): Action? {
+    if (id == null) return null
+    if (offline.lists.kept(id) != null) {
+        return Action(Icons.Refresh, string(R.string.stop_keeping_downloaded)) {
+            offline.lists.stopKeeping(id)
+            toast(string(R.string.toast_playlist_not_kept))
+        }
     }
-    return Action(Icons.Refresh, string(R.string.stop_keeping_downloaded)) {
-        offline.lists.stopKeeping(list.id)
-        toast(string(R.string.toast_playlist_not_kept))
-    }
+    if (d?.card?.asDownloadedList()?.kind != SavedKind.Playlist || Podcasts.listsEpisodes(id)) return null
+    return Action(Icons.Refresh, string(R.string.keep_downloaded), enabled) { downloadAll(d.listId, d.card, keep = true, all = d.all) }
 }
 
-/** Loads [list], kept downloaded, for the songs that joined it; false when it did not load. */
+/** Loads [list], kept downloaded, for the songs that joined it, and downloads those; whether there are any. */
 internal suspend fun Offline.follow(list: DownloadedList, load: suspend (String) -> List<Track>?): Boolean {
     val tracks = load(list.id) ?: return false
-    seenLists(listOf(list.copy(tracks = tracks.map { it.id })), tracks)
-    return true
+    // Its name and cover may have changed meanwhile: the record keeps the ones it has.
+    val seen = list.copy(title = "", subtitle = "", thumbs = emptyList(), tracks = tracks.map { it.id })
+    val new = DownloadedListsJson.joined(lists.entries.value, seen).isNotEmpty()
+    seenLists(listOf(seen), tracks)
+    return new
 }
 
-/** Songs were added to the playlist [id] here: kept downloaded, it gets them now. */
-internal fun Ui.followKept(id: String) {
-    val list = offline.lists.entries.value.firstOrNull { it.id == DownloadedListsJson.key(id) && it.keep } ?: return
-    scope.launch { offline.follow(list, allTracksOf) }
+/** [tracks] were added to the playlist [id] here: kept downloaded, it gets them now, not once YouTube Music lists them. */
+internal fun Ui.keepAdded(id: String, tracks: List<Track>) {
+    val list = offline.lists.kept(id) ?: return
+    val new = DownloadedListsJson.joined(listOf(list), list.copy(tracks = tracks.map { it.id }))
+    offline.lists.added(id, new.toList())
+    offline.download(tracks.filter { it.id in new && offline.index[it.id] == null }, id)
 }
 
 /** Takes [track] off the phone (or stops its download). */

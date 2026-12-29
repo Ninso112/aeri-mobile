@@ -433,17 +433,21 @@ class AppModel private constructor(context: Context) {
 
     init {
         // The playlists kept downloaded are looked at for new songs as the app comes into view, but
-        // not again within the hour unless one didn't load.
+        // each not again within the hour, whether it loaded or not.
         scope.launch {
             val offline = services.offline
-            var at: Long? = null
+            val looked = HashMap<String, Long>()
             combine(inFront, services.online, offline.ready) { front, online, ready -> front && online && ready }.distinctUntilChanged().collectLatest { go ->
-                val now = android.os.SystemClock.elapsedRealtime()
-                if (!go || at?.let { now - it < KEPT_EVERY_MS } == true) return@collectLatest
+                if (!go) return@collectLatest
                 services.accountLoaded.await()
                 offline.lists.loaded()
-                val kept = offline.lists.entries.value.filter { it.keep }
-                if (kept.map { offline.follow(it, ::allPlaylistTracks) }.all { it }) at = now
+                for (l in offline.lists.entries.value.filter { it.keep }) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (looked[l.id]?.let { now - it < KEPT_EVERY_MS } == true) continue
+                    // Its page may be open or kept from before, without the new songs.
+                    if (offline.follow(l, ::allPlaylistTracks)) pages.forgetPlaylist(l.id)
+                    looked[l.id] = now
+                }
             }
         }
     }

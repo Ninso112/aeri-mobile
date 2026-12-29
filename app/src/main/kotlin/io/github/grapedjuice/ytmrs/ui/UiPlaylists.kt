@@ -18,27 +18,22 @@ fun Ui.addToChoice(choice: PlaylistChoice, track: Track) {
         choice, track,
         duplicate = {
             ask(ConfirmAsk(string(R.string.already_in_playlist_title), string(R.string.already_in_playlist_body, track.title, choice.name), string(R.string.add_anyway)) {
-                library.addAnyway(choice, track) { toast(it); pages.forgetPlaylist(choice.id); followKept(choice.id) }
+                library.addAnyway(choice, track, added = { keepAdded(choice.id, listOf(track)) }) { toast(it); pages.forgetPlaylist(choice.id) }
             })
         },
+        added = { keepAdded(choice.id, listOf(track)) },
     ) {
         toast(it)
-        if (!choice.local) {
-            pages.forgetPlaylist(choice.id)
-            followKept(choice.id)
-        }
+        if (!choice.local) pages.forgetPlaylist(choice.id)
     }
 }
 
 /** Adds [tracks] to every one of [choices], leaving out what a playlist has already, and says so. One song into one playlist asks about that instead ([addToChoice]). */
 fun Ui.addToChoices(choices: List<PlaylistChoice>, tracks: List<Track>) {
     if (choices.size == 1 && tracks.size == 1) return addToChoice(choices[0], tracks[0])
-    library.addAll(choices, tracks) { words ->
+    library.addAll(choices, tracks, onAdded = { keepAdded(it.id, tracks) }) { words ->
         toast(words)
-        for (c in choices) if (!c.local) {
-            pages.forgetPlaylist(c.id)
-            followKept(c.id)
-        }
+        for (c in choices) if (!c.local) pages.forgetPlaylist(c.id)
     }
 }
 
@@ -86,7 +81,10 @@ fun Ui.deletePlaylist(playlistId: String, name: String) {
     ask(
         ConfirmAsk(string(R.string.delete_playlist_title), string(R.string.delete_playlist_body, name), string(R.string.delete_playlist)) {
             if ((nav.top.route as? Route.Playlist)?.id == playlistId) nav.pop()
-            editor.delete(playlistId) { ok -> toast(string(if (ok) R.string.toast_playlist_deleted else R.string.delete_playlist_failed, name)) }
+            editor.delete(playlistId) { ok ->
+                if (ok) offline.lists.stopKeeping(playlistId)
+                toast(string(if (ok) R.string.toast_playlist_deleted else R.string.delete_playlist_failed, name))
+            }
         },
     )
 }

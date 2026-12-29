@@ -270,10 +270,13 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             pin = pin,
         )
     }
+    // One kept downloaded that is gone (deleted, or private now) can still be let go of.
+    val records by ui.offline.lists.entries.collectAsState()
+    val letGo = remember(records) { ui.offline.lists.kept(route.id)?.let { ui.keepAction(it.id, null, enabled = true) } }
     CollectionScreen(
         entry, route.title.orEmpty(), route.thumbs, c, if (kept != null) Load.Ready(Unit) else load,
         hasMore = paged?.token != null, failedMore = paged?.failed == true, busy = paged?.busy == true,
-        onMore = { src.more() }, onRetry = { src.load() },
+        onMore = { src.more() }, onRetry = { src.load() }, whileFailed = letGo,
     )
 }
 
@@ -291,6 +294,8 @@ fun CollectionScreen(
     onRetry: () -> Unit,
     /** Its rows are led by numbers, not covers: for what stands in for them while they load. */
     numbered: Boolean = false,
+    /** What the menu has while there is no page: it did not load. */
+    whileFailed: Action? = null,
 ) {
     val ui = LocalUi.current
     val filters = LocalContentFilter.current
@@ -460,7 +465,8 @@ fun CollectionScreen(
             if (tools) ToolsWash(list, barPx) { toolsPx }
             GlassHeader(
                 title, scrolled, collapsed, onBack = { ui.nav.pop() },
-                onMore = c?.let { cc -> { ui.openActions(collectionMenu(ui, cc.copy(tracks = shown.songs), play, radio) { picks.start() }) } },
+                onMore = c?.let { cc -> { ui.openActions(collectionMenu(ui, cc.copy(tracks = shown.songs), play, radio) { picks.start() }) } }
+                    ?: whileFailed?.takeIf { load is Load.Failed }?.let { a -> { ui.openActions(ActionMenu(title, "", thumbs, round = false, listOf(a))) } },
                 underClock = underClock,
                 cover = { m ->
                     val art = c?.art
@@ -526,7 +532,7 @@ private fun collectionMenu(ui: Ui, c: Collection, play: (Boolean) -> Unit, radio
             },
             if (!c.episodes && !c.downloadsOnly) Action(Icons.Radio, ui.string(R.string.start_radio), part = MenuPart.Go) { radio() } else null,
             c.download?.let { d -> Action(Icons.Download, ui.string(R.string.download), enabled = any) { ui.downloadAll(d.listId, d.card, all = d.all) } },
-            c.download?.let { ui.keepAction(it, enabled = any) },
+            ui.keepAction(c.source.browseId, c.download, enabled = any),
             selectAction(ui, any, select),
             c.pin?.let { ui.pinAction(it) },
             // Every song in the list's own order, however it is looked at now.

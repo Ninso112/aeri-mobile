@@ -71,6 +71,24 @@ class DownloadedListsTest {
     }
 
     @Test
+    fun aSongIsNewOnceWhateverOldPageIsSeenInBetween() {
+        val full = record.copy(tracks = record.tracks + "d", keep = false)
+        var list = DownloadedListsJson.put(emptyList(), record.copy(keep = true))
+        assertEquals(setOf("d"), DownloadedListsJson.joined(list, full))
+        list = DownloadedListsJson.seen(list, full, emptyList())
+        // The page from before is opened, then the list is loaded again: "d" was taken off the phone meanwhile.
+        list = DownloadedListsJson.seen(list, record, emptyList())
+        assertEquals(emptySet(), DownloadedListsJson.joined(list, full))
+        // It is remembered in the file, and when the list is downloaded again.
+        list = DownloadedListsJson.put(read(TrackJson.write(DownloadedListsJson.encode(list))), record)
+        assertEquals(emptySet(), DownloadedListsJson.joined(list, full))
+        // One added here doesn't come a second time once YouTube Music lists it.
+        list = DownloadedListsJson.added(list, "VLPLmade", listOf("e"))
+        assertEquals(emptySet(), DownloadedListsJson.joined(list, full.copy(tracks = full.tracks + "e")))
+        assertEquals("e", list.single().tracks.last())
+    }
+
+    @Test
     fun aMissingOrBrokenFileReadsAsNothing() {
         assertEquals(emptyList(), DownloadedListsJson.decode(null))
         assertEquals(emptyList(), read(""))

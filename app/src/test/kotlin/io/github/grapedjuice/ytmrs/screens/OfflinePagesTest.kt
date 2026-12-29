@@ -176,6 +176,44 @@ class OfflinePagesTest : OfflineScreens() {
         assertEquals(0, downloadButtons())
     }
 
+    /** Opens the playlist [id], kept downloaded and gone from YouTube Music by now, and stops keeping it from the page's menu. */
+    private fun letGo(id: String, song: String) {
+        app()
+        val lists = services.offline.lists
+        lists.put(DownloadedList(id, SavedKind.Playlist, "Rainy Window", tracks = listOf(song), keep = true))
+        until("It is not kept") { lists.kept(id) != null }
+        val source = model.pages.playlist(id)
+        model.nav.push(Route.Playlist(id))
+        val entry = model.nav.top
+        var ui: Ui? = null
+        show {
+            ui = LocalUi.current
+            PlaylistPage(entry, entry.route as Route.Playlist, model)
+        }
+        unanswered(source.state)
+        // The header is drawn over the rows, which have such a button too.
+        screen.onAllNodesWithContentDescription(string(R.string.more_options)).onLast().performClick()
+        settle()
+        val stop = ui!!.actions!!.actions.single { it.label == string(R.string.stop_keeping_downloaded) }
+        screen.runOnIdle { stop.run() }
+        until("It is still kept") { lists.kept(id) == null }
+        settle()
+    }
+
+    @Test
+    fun aKeptPlaylistCanBeLetGoFromItsDownloads() {
+        letGo("PL2", song = "Slow Ferry")
+        assertTrue(there("Slow Ferry"))
+    }
+
+    @Test
+    fun aKeptPlaylistThatDoesNotLoadCanBeLetGo() {
+        letGo("PLgone", song = "Not on the phone")
+        assertTrue(there(retry))
+        // Nothing is left for a menu.
+        screen.onNodeWithContentDescription(string(R.string.more_options)).assertDoesNotExist()
+    }
+
     @Test
     fun theArtistsDownloadsHaveNoDownloadButton() {
         app()
