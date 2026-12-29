@@ -59,6 +59,7 @@ import io.github.grapedjuice.ytmrs.innertube.Shelf
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
+import io.github.grapedjuice.ytmrs.innertube.isLibraryArtist
 import io.github.grapedjuice.ytmrs.innertube.show
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -219,11 +220,14 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
         val all = if (p.token == null) p.items.map { it.id } else emptyList()
         ui.offline.seenLists(listOf(DownloadedList(route.id, if (show) SavedKind.Podcast else SavedKind.Playlist, p.head.title, by, p.head.thumbs, all)))
     }
+    // An artist's songs in the account's library, from their page: only the account sees it.
+    val library = isLibraryArtist(route.id)
     val c = kept ?: paged?.let { p ->
-        val h = p.head
+        // The library's page is headed by the artist's name alone: theirs said what the list is.
+        val h = if (library && route.title != null) p.head.copy(title = route.title) else p.head
         // One of the account's own playlists (not Liked Music or a mix): its songs can be taken out and moved, and it renamed or deleted.
         val own = signedIn && h.owned && PlaylistEditor.editable(route.id)
-        val saved = if (signedIn && !h.owned && PlaylistEditor.editable(route.id) && !io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) {
+        val saved = if (signedIn && !h.owned && PlaylistEditor.editable(route.id) && !library && !io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) {
             ui.editor.saved(io.github.grapedjuice.ytmrs.innertube.Target.Playlist(route.id), remote)
         } else {
             null
@@ -233,7 +237,7 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             title = h.title,
             thumbs = h.thumbs,
             by = h.owners,
-            meta = listOfNotNull(playlistWord, songs, minutes).joinToString(" · "),
+            meta = listOfNotNull(playlistWord.takeIf { !library }, songs, minutes).joinToString(" · "),
             description = h.description,
             tracks = p.items,
             numbered = false,
@@ -242,11 +246,11 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             oneArtist = route.artist != null,
             // A mix goes on for as long as it is asked: there is no whole list to put in order.
             sortId = if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else route.id,
-            radio = if (episodes) null else "RDAMPL${route.id}",
+            radio = if (episodes || library) null else "RDAMPL${route.id}",
             episodes = episodes,
-            shareUrl = "https://music.youtube.com/playlist?list=${Podcasts.listId(route.id)}",
-            // A mix has no end: not one to download.
-            download = if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else Downloadable(route.id, pin) { if (p.token == null) p.items else model.allPlaylistTracks(route.id) },
+            shareUrl = if (library) null else "https://music.youtube.com/playlist?list=${Podcasts.listId(route.id)}",
+            // A mix has no end: not one to download. The library's songs download as songs, with no list kept of them.
+            download = if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else Downloadable(route.id.takeIf { !library }, pin.takeIf { !library }) { if (p.token == null) p.items else model.allPlaylistTracks(route.id) },
             editing = if (own) {
                 Editing(
                     remove = { _, t -> ui.removeFromPlaylist(route.id, h.title, t) },
@@ -267,7 +271,7 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             },
             empty = if (own) ui.string(R.string.playlist_empty) else null,
             save = saved?.let { sv -> SaveToggle(sv) { ui.savePlaylist(route.id, h.title, h.thumbs, h.owners.firstOrNull()?.name.orEmpty(), !sv) } },
-            pin = pin,
+            pin = pin.takeIf { !library },
         )
     }
     CollectionScreen(

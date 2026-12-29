@@ -11,6 +11,7 @@ import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Link
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Thumb
+import io.github.grapedjuice.ytmrs.innertube.isLibraryArtist
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -273,6 +274,7 @@ fun routeForMore(ref: BrowseRef, title: String, artist: Link?): Route = when {
     ref.browseId in GRIDS -> Route.Releases(ref, null, title)
     ref.browseId.startsWith("UC") && ref.params == null -> Route.Artist(ref.browseId, title)
     ref.browseId.startsWith("MPRE") -> Route.Album(ref.browseId, title)
+    isLibraryArtist(ref.browseId) -> Route.Playlist(ref.browseId, title, artist = artist)
     ref.browseId.startsWith("VL") || ref.pageType == "MUSIC_PAGE_TYPE_PLAYLIST" -> Route.Playlist(ref.browseId.removePrefix("VL"), title, artist = artist)
     ref.browseId.startsWith("MPAD") || ref.pageType == "MUSIC_PAGE_TYPE_ARTIST_DISCOGRAPHY" -> Route.Releases(ref, artist, title)
     else -> Route.Browse(ref, title)
