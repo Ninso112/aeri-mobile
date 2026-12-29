@@ -91,7 +91,7 @@ internal fun Ui.stopSmartDownloads(prefs: PlaybackPrefs) {
         prefs.setSmartDownloads(false)
         offline.endSmart(keep)
     }
-    val n = offline.index.entries.value.count { it.auto }
+    val n = offline.index.entries.value.count { it.auto && it.size > 0 }
     if (n == 0) return stop(keep = true)
     ask(
         ConfirmAsk(

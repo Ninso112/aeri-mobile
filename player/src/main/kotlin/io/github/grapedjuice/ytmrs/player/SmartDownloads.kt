@@ -38,9 +38,12 @@ object SmartDownloads {
 
     /**
      * What to change so that the [count] best songs are here. [downloads] is what is on the phone
-     * already: the listener's own downloads, and those in [wanted] (liked songs that are kept
-     * downloaded), are never touched and don't count. Songs that are [out] are not picked. One in
-     * [busy] may be playing: it stays for now.
+     * now: the listener's own stay and don't count. Those in [wanted] will be theirs soon, and are
+     * left alone too, as are the ones in [busy] (one may be playing). [out] says what is not to be
+     * here at all: a song that is hidden, disliked, or was taken off the phone.
+     *
+     * Songs that are no longer among the best go only once there are more than [count] complete ones:
+     * while the new ones wait for Wi-Fi, or the history was just cleared, the old ones stay.
      */
     fun plan(
         plays: List<Play>,
@@ -54,14 +57,23 @@ object SmartDownloads {
         // With no history (cleared, or it could not be read) there is nothing to go by: all stays as it is.
         if (plays.isEmpty()) return Plan(emptyList(), emptySet())
         val (auto, own) = downloads.partition { it.auto }
-        val taken = own.mapTo(HashSet(wanted)) { it.id }
-        val picks = ranked(plays, now).asSequence().filter { it.id !in taken && !out(it) }.take(count).toList()
-        val keep = picks.mapTo(HashSet()) { it.id }
-        // One not complete yet is asked for again: it may have failed.
-        val here = auto.filter { it.size > 0 }.mapTo(HashSet()) { it.id }
+        val owned = own.flatMapTo(HashSet()) { it.names }
+        val ranked = ranked(plays, now).filter { !out(it) }
+        val picks = ranked.asSequence().filter { it.id !in owned && it.id !in wanted }.take(count).toList()
+        val picked = picks.mapTo(HashSet()) { it.id }
+        // Not complete and no longer picked, not to be here, or here already as the listener's own: nothing is lost with it.
+        val (gone, stay) = auto.filter { d -> d.names.none { it in wanted } }.partition { d ->
+            out(d.track) || d.song?.let(out) == true || d.names.any { it in owned } || d.size == 0L && d.names.none { it in picked }
+        }
+        val here = stay.filter { it.size > 0 }
+        val place = ranked.withIndex().associate { (i, t) -> t.id to i }
+        val worstFirst = here.sortedWith(compareByDescending<Downloaded> { d -> d.names.minOf { place[it] ?: Int.MAX_VALUE } }.thenBy { it.at })
+        val over = worstFirst.take((here.size - count).coerceAtLeast(0))
+        val complete = here.flatMapTo(HashSet()) { it.names }
         return Plan(
-            fetch = picks.filter { it.id !in here },
-            drop = auto.map { it.id }.filterTo(LinkedHashSet()) { it !in keep && it !in taken && it !in busy },
+            // One not complete yet is asked for again: it may have failed.
+            fetch = picks.filter { it.id !in complete },
+            drop = (gone + over).filter { d -> d.names.none { it in busy } }.mapTo(LinkedHashSet()) { it.id },
         )
     }
 }

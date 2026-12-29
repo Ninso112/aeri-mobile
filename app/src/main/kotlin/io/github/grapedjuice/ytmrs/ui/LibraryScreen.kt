@@ -743,13 +743,17 @@ private fun DownloadedHead(count: Int, shown: Int, onPlay: () -> Unit, onShuffle
     LaunchedEffect(entries, removed) { bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ui.offline.bytes() } }
     val songs = pluralString(R.plurals.songs_count, count, count)
     val states by ui.offline.states.collectAsState()
-    val pending = entries.filter { states[it.id]?.status.let { s -> s == io.github.grapedjuice.ytmrs.player.DownloadStatus.Queued || s == io.github.grapedjuice.ytmrs.player.DownloadStatus.Downloading } }.map { it.id }
+    val pending = entries.filter { states[it.id]?.status.let { s -> s == io.github.grapedjuice.ytmrs.player.DownloadStatus.Queued || s == io.github.grapedjuice.ytmrs.player.DownloadStatus.Downloading } }
     val notMet by ui.offline.notMet.collectAsState()
+    // Those of Smart downloads wait for Wi-Fi with Wi-Fi only off too.
+    val smartHeld by ui.offline.smartHeld.collectAsState()
+    val going = pending.filter { !(it.auto && smartHeld) }
     val waiting = io.github.grapedjuice.ytmrs.player.Offline.waitingText(notMet)
+        ?: if (going.isEmpty()) io.github.grapedjuice.ytmrs.player.R.string.download_waiting_wifi else null
     val summary = if (pending.isNotEmpty() && waiting != null) {
         stringResource(waiting)
     } else if (pending.isNotEmpty()) {
-        pluralString(R.plurals.toast_downloading, pending.size, pending.size)
+        pluralString(R.plurals.toast_downloading, going.size, going.size)
     } else if (shown != count) {
         // Found in library (or explicit ones hidden): the songs listed, not the whole set's size.
         pluralString(R.plurals.songs_count, shown, shown)
@@ -764,7 +768,7 @@ private fun DownloadedHead(count: Int, shown: Int, onPlay: () -> Unit, onShuffle
         PlayPill(enabled = shown > 0, onClick = onPlay)
         Spacer(Modifier.width(8.dp))
         Text(summary, color = Ytm.dim, style = tight(13.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (pending.isNotEmpty()) IconButton(Icons.Close, stringResource(R.string.cancel_download), { ui.cancelDownloads(pending) }, iconSize = 20.dp)
+        if (pending.isNotEmpty()) IconButton(Icons.Close, stringResource(R.string.cancel_download), { ui.cancelDownloads(pending.map { it.id }) }, iconSize = 20.dp)
         IconButton(Icons.Shuffle, stringResource(R.string.shuffle), onShuffle, iconSize = 22.dp, enabled = shown > 0, tonal = true)
     }
 }

@@ -81,6 +81,14 @@ class SmartDownloadsWaitTest {
         return last!!
     }
 
+    /** Does what the download service was asked to remove. */
+    private fun serveRemovals() {
+        while (true) {
+            val i = shadowOf(context).nextStartedService ?: return
+            if (i.action == DownloadService.ACTION_REMOVE_DOWNLOAD) offline.manager.removeDownload(i.getStringExtra(DownloadService.KEY_CONTENT_ID)!!)
+        }
+    }
+
     private fun state(id: String) = offline.manager.currentDownloads.firstOrNull { it.request.id == id }?.state
 
     @Test
@@ -134,8 +142,32 @@ class SmartDownloadsWaitTest {
         offline.endSmart(keep = false)
         assertEquals(listOf("own"), offline.index.entries.value.map { it.id })
         offline.download(listOf(Track("b", "B")), auto = true)
+        offline.index.finish("b", "audio/mp4", 9, null)
+        // One more waits for Wi-Fi: kept, it would wait for good.
+        offline.download(listOf(Track("waits", "Waits")), auto = true)
+        asked()
+        until("it to wait") { state("waits") == Download.STATE_STOPPED }
         offline.endSmart(keep = true)
         until("the song to be the listener's") { offline.index["b"]?.auto == false }
         assertEquals(setOf("own", "b"), offline.index.entries.value.mapTo(HashSet()) { it.id })
+        serveRemovals()
+        until("the one waiting to be gone") { state("waits") == null }
+        assertFalse("waits" in offline.states.value)
+    }
+
+    /** Android can start the download service by itself, with nothing of the app open. */
+    @Test
+    fun theManagerAloneHoldsThemBack() {
+        network(mobile = false)
+        until("Wi-Fi") { !offline.smartHeld.value }
+        offline.download(listOf(Track("a", "A")), auto = true)
+        asked()
+        until("it to be queued") { state("a") == Download.STATE_QUEUED }
+        until("the list to be written") { java.io.File(context.filesDir, "downloads/downloads.json").let { it.exists() && "\"auto\"" in it.readText() } }
+        phone.close()
+        network(mobile = true)
+        phone = LinkedPhone(context)
+        offline.manager
+        until("it to be held back") { state("a") == Download.STATE_STOPPED }
     }
 }

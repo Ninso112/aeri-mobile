@@ -39,10 +39,15 @@ data class Downloaded(
     val loudnessDb: Float? = null,
     /** The audio provider its file is from, by its id; null for YouTube's. */
     val from: String? = null,
+    /** The song whose audio the file is, when [track] is a music video that has one. */
+    val song: Track? = null,
     /** Smart downloads fetched it by itself, and may take it away again. */
     val auto: Boolean = false,
 ) {
     val id: String get() = track.id
+
+    /** What its plays and marks can go by: a music video kept as its song plays as that. */
+    val names: List<String> get() = listOfNotNull(track.id, song?.id)
 }
 
 /** [Downloaded] entries as `downloads.json` holds them, newest first. Plain data, no Android. */
@@ -57,6 +62,7 @@ object DownloadsJson {
                 if (d.size > 0) put("size", d.size)
                 d.loudnessDb?.let { put("loudness", it) }
                 d.from?.let { put("from", it) }
+                d.song?.let { put("song", TrackJson.encode(it)) }
                 if (d.auto) put("auto", true)
             }
         },
@@ -72,6 +78,7 @@ object DownloadsJson {
             size = e["size"].long ?: 0,
             loudnessDb = e["loudness"].double?.toFloat(),
             from = e["from"].str,
+            song = TrackJson.decode(e["song"]),
             auto = e["auto"].bool == true,
         )
     }.distinctBy { it.id }.sortedByDescending { it.at }
@@ -79,17 +86,17 @@ object DownloadsJson {
     /** [list] with [d] in it (asked again: it keeps its place in time unless [d] is newer). One the listener asked for, before or now, is theirs. */
     fun put(list: List<Downloaded>, d: Downloaded): List<Downloaded> {
         val old = list.firstOrNull { it.id == d.id }
-        val merged = if (old == null) d else d.copy(mime = d.mime ?: old.mime, size = if (d.size > 0) d.size else old.size, loudnessDb = d.loudnessDb ?: old.loudnessDb, listId = d.listId ?: old.listId, from = d.from ?: old.from, auto = d.auto && old.auto)
+        val merged = if (old == null) d else d.copy(mime = d.mime ?: old.mime, size = if (d.size > 0) d.size else old.size, loudnessDb = d.loudnessDb ?: old.loudnessDb, listId = d.listId ?: old.listId, from = d.from ?: old.from, song = d.song ?: old.song, auto = d.auto && old.auto)
         return (listOf(merged) + list.filter { it.id != d.id }).sortedByDescending { it.at }
     }
 
-    /** [list] with [ids] (all of them when null) as the listener's own: Smart downloads leaves them alone. */
-    fun own(list: List<Downloaded>, ids: Set<String>?): List<Downloaded> =
-        list.map { if (it.auto && (ids == null || it.id in ids)) it.copy(auto = false) else it }
+    /** [list] with [ids] as the listener's own: Smart downloads leaves them alone. */
+    fun own(list: List<Downloaded>, ids: Set<String>): List<Downloaded> =
+        list.map { if (it.auto && it.id in ids) it.copy(auto = false) else it }
 
     /** [list] with [id]'s file recorded as complete. */
-    fun finish(list: List<Downloaded>, id: String, mime: String, size: Long, loudnessDb: Float?, from: String? = null): List<Downloaded> =
-        list.map { if (it.id == id) it.copy(mime = mime, size = size, loudnessDb = loudnessDb, from = from) else it }
+    fun finish(list: List<Downloaded>, id: String, mime: String, size: Long, loudnessDb: Float?, from: String? = null, song: Track? = null): List<Downloaded> =
+        list.map { if (it.id == id) it.copy(mime = mime, size = size, loudnessDb = loudnessDb, from = from, song = song) else it }
 }
 
 /**
@@ -139,6 +146,16 @@ class DownloadIndex(path: () -> File) {
     /** The entry of [id], from any thread (the playback thread asks). */
     operator fun get(id: String): Downloaded? = byId[id]
 
+    /** The music video kept as the song [id] ([Downloaded.song]), from any thread. */
+    fun keeping(id: String): Downloaded? = entries.value.firstOrNull { it.song?.id == id }
+
+    /**
+     * The entry [id] plays from: its own, else that of a music video kept as it, which is all
+     * that is known of the file once the song is what's queued. [whole]: whether an entry's file is.
+     */
+    fun playing(id: String, whole: (Downloaded) -> Boolean): Downloaded? =
+        get(id)?.takeIf(whole) ?: entries.value.firstOrNull { it.song?.id == id && whole(it) }
+
     private fun change(f: (List<Downloaded>) -> List<Downloaded>) {
         synchronized(this) { set(f(_entries.value)) }
         scope.launch {
@@ -149,13 +166,13 @@ class DownloadIndex(path: () -> File) {
 
     fun add(track: Track, listId: String?, now: Long, auto: Boolean = false) = change { DownloadsJson.put(it, Downloaded(track, now, listId, auto = auto)) }
 
-    /** The songs [ids] (all of them when null) are the listener's own from now on. */
-    fun own(ids: Set<String>? = null) = whenLoaded { all ->
-        if (all.any { it.auto && (ids == null || it.id in ids) }) change { DownloadsJson.own(it, ids) }
+    /** The songs [ids] are the listener's own from now on. */
+    fun own(ids: Set<String>) = whenLoaded { all ->
+        if (all.any { it.auto && it.id in ids }) change { DownloadsJson.own(it, ids) }
     }
 
-    fun finish(id: String, mime: String, size: Long, loudnessDb: Float?, from: String? = null) =
-        change { DownloadsJson.finish(it, id, mime, size, loudnessDb, from) }
+    fun finish(id: String, mime: String, size: Long, loudnessDb: Float?, from: String? = null, song: Track? = null) =
+        change { DownloadsJson.finish(it, id, mime, size, loudnessDb, from, song) }
 
     fun remove(id: String) = change { l -> l.filter { it.id != id } }
 

@@ -38,11 +38,42 @@ class SmartDownloadsTest {
     }
 
     @Test
-    fun theBestAreFetchedAndTheRestGoes() {
+    fun theBestAreFetchedAndTheWorstGoOnceThereAreTooMany() {
         val plays = List(3) { play("a") } + List(2) { play("b") } + play("c")
-        val p = plan(plays, downloads = listOf(got("b", auto = true), got("c", auto = true), got("gone", auto = true)))
+        val before = listOf(got("b", auto = true), got("c", auto = true))
+        val p = plan(plays, downloads = before)
         assertEquals(listOf("a"), p.fetch.map { it.id })
-        assertEquals(setOf("c", "gone"), p.drop)
+        // The new one may wait for Wi-Fi for long.
+        assertEquals(emptySet(), p.drop)
+        assertEquals(emptySet(), plan(plays, downloads = before + got("a", auto = true, size = 0)).drop)
+        assertEquals(setOf("c"), plan(plays, downloads = before + got("a", auto = true)).drop)
+        // Never played before those hardly played.
+        assertEquals(setOf("never"), plan(plays, count = 3, downloads = before + got("a", auto = true) + got("never", auto = true)).drop)
+    }
+
+    @Test
+    fun aClearedHistoryDoesNotEmptyThePhone() {
+        val here = List(5) { got("s$it", auto = true) }
+        assertEquals(emptySet(), plan(listOf(play("new")), count = 5, downloads = here).drop)
+        assertEquals(1, plan(listOf(play("new")), count = 5, downloads = here + got("new", auto = true)).drop.size)
+    }
+
+    @Test
+    fun oneNoLongerPickedIsNotWaitedFor() =
+        assertEquals(setOf("old"), plan(List(2) { play("a") } + play("old"), count = 1, downloads = listOf(got("old", auto = true, size = 0))).drop)
+
+    /** A music video kept as its song plays, and is played, as that song. */
+    @Test
+    fun aMusicVideoAndItsSongAreOne() {
+        val plays = List(2) { play("song") } + play("b")
+        fun video(auto: Boolean) = got("video", auto).copy(song = Track("song", "song"))
+        assertEquals(listOf("b"), plan(plays, downloads = listOf(video(auto = false))).fetch.map { it.id })
+        assertEquals(listOf("b"), plan(plays, downloads = listOf(video(auto = true))).fetch.map { it.id })
+        assertEquals(setOf("c"), plan(plays, count = 1, downloads = listOf(video(auto = true), got("c", auto = true))).drop)
+        // The listener downloaded the song too: once is enough, but not while it may be playing.
+        val twice = listOf(video(auto = true), got("song", auto = false))
+        assertEquals(setOf("video"), plan(plays, downloads = twice).drop)
+        assertEquals(emptySet(), plan(plays, downloads = twice, busy = setOf("song")).drop)
     }
 
     @Test
@@ -73,12 +104,14 @@ class SmartDownloadsTest {
     fun aSongTheListenerAskedForIsTheirs() {
         fun after(first: Boolean, second: Boolean) =
             DownloadsJson.put(DownloadsJson.put(emptyList(), got("a", auto = first)), got("a", auto = second)).single().auto
+        // What it plays as is not lost with it.
+        val song = Track("song", "Song")
+        assertEquals(song, DownloadsJson.put(listOf(got("a", auto = true).copy(song = song)), got("a", auto = false)).single().song)
         assertTrue(after(first = true, second = true))
         assertFalse(after(first = true, second = false))
         assertFalse(after(first = false, second = true))
         val both = listOf(got("a", auto = true), got("b", auto = true))
         assertEquals(listOf(false, true), DownloadsJson.own(both, setOf("a")).map { it.auto })
-        assertEquals(listOf(false, false), DownloadsJson.own(both, null).map { it.auto })
         // It is kept in the file; one written before there was any is the listener's own.
         assertEquals(both, DownloadsJson.decode(TrackJson.read(TrackJson.write(DownloadsJson.encode(both)))))
         assertFalse(DownloadsJson.decode(TrackJson.read("""[{"track":{"id":"c","title":"C"},"at":4}]""")).single().auto)
