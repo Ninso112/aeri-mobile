@@ -254,6 +254,18 @@ class LyricsModel(private val context: Context, api: InnerTube, private val scop
     }
 
     /**
+     * Gets a downloaded [track]'s lyrics into the cache, to be there with no network. False when
+     * nobody had to be asked: they are kept already, are being looked up, or its length, which
+     * finding timed ones takes, isn't known.
+     */
+    suspend fun keep(track: Track): Boolean {
+        if (track.duration == null || sets[track.id]?.job?.isActive == true) return false
+        if (withContext(disk) { own.get(track.id) ?: client.cached(track.id) } != null) return false
+        withContext(Dispatchers.IO) { client.fetch(track) }
+        return true
+    }
+
+    /**
      * [lyrics] with its lines translated into [target] (null: not translated), and with
      * [romanize] the ones not in Latin letters romanized. What the lyrics ship (for a
      * translation, that language or its base language) is used as it is, and the lines without

@@ -68,7 +68,7 @@ Aeri isn't the YouTube Music website in a wrapper. Every page is drawn by the ap
 - **Songs, not music videos:** an official music video plays as its album recording when there is one. For the videos that are left, you can turn on skipping of the parts without music, as marked by SponsorBlock.
 - **Recognize a song:** the button in the search box listens for up to 12 seconds and finds what is playing around you.
 - **Explicit songs:** marked with an E. Hide explicit leaves them out of lists and autoplay, and YouTube's Restricted mode can be turned on as well. You can also hide any song or artist.
-- **Downloads:** songs, albums and playlists for listening offline, in AAC or Opus, on Wi-Fi only unless you allow mobile data. Signed in, songs you like can download by themselves.
+- **Downloads:** songs, albums and playlists for listening offline, with their lyrics, in AAC or Opus, on Wi-Fi only unless you allow mobile data. Signed in, songs you like can download by themselves.
 - **Comments:** read a song's comments and replies from Now Playing. Signed in, you can comment, reply and like.
 
 **Lyrics and looks**
@@ -139,7 +139,7 @@ Aeri has no analytics. It connects to these services to do its work:
 | Service | What for |
 | --- | --- |
 | YouTube Music, YouTube and Google | Browsing, search, covers and playback. Signed in, also your library, and the songs you play are added to your YouTube history. |
-| `lyrics.aerimusic.app`, Unison and LRCLib, and NetEase if turned on | Finding lyrics, by the song's title and artist. The first two also get its album, length and video ID. |
+| `lyrics.aerimusic.app`, Unison and LRCLib, and NetEase if turned on | Finding lyrics for songs you play or download, by the song's title and artist. The first two also get its album, length and video ID. |
 | Unison and Google Translate | Translating lyrics, if turned on, and romanizing the ones in other scripts. |
 | GitHub | Checking for updates, and the list of headphone curves when you open it. |
 | SponsorBlock, if turned on | Parts to skip. It is asked with the first four digits of a hash, so it doesn't learn which video plays. |

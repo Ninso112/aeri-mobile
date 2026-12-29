@@ -14,6 +14,7 @@ import io.github.grapedjuice.ytmrs.innertube.Suggestion
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.Unavailable
 import io.github.grapedjuice.ytmrs.innertube.songsWithIds
+import io.github.grapedjuice.ytmrs.player.DownloadStatus
 import io.github.grapedjuice.ytmrs.player.YtmServices
 import io.github.grapedjuice.ytmrs.player.transfer.Importer
 import io.github.grapedjuice.ytmrs.ui.home.HomeArrival
@@ -40,6 +41,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -425,6 +428,28 @@ class AppModel private constructor(context: Context) {
                 val known = offline.states.value.keys + offline.index.entries.value.map { it.track.id }
                 val missing = liked.filter { it.id !in known && !it.uploaded }
                 if (missing.isNotEmpty()) offline.download(missing)
+            }
+        }
+    }
+
+    init {
+        // A downloaded song's lyrics come along ([LyricsForDownloads]).
+        scope.launch {
+            val offline = services.offline
+            val asked = HashSet<String>()
+            combine(offline.states, services.online, offline.ready) { states, online, ready ->
+                if (online && ready) states.filterValues { it.status == DownloadStatus.Done }.keys else emptySet()
+            }.distinctUntilChanged().conflate().collect { done ->
+                if (done.isEmpty()) return@collect
+                offline.index.loaded()
+                for (d in LyricsForDownloads.wanted(offline.index.entries.value, asked, System.currentTimeMillis())) {
+                    if (!services.online.value) break
+                    asked += d.id
+                    val looked = lyrics.keep(d.track)
+                    // The network went meanwhile: again once it is back.
+                    if (!services.online.value) asked -= d.id
+                    if (looked) delay(LyricsForDownloads.GAP_MS)
+                }
             }
         }
     }
