@@ -47,6 +47,8 @@ sealed interface Route {
     data object Charts : Route
     /** The liked songs: the phone's, or the account's while signed in. */
     data object Liked : Route
+    /** Every downloaded song, as a playlist. */
+    data object Downloads : Route
     /** What was played lately. */
     data object History : Route
     /** The listening statistics, and a look back on one year of them. */
@@ -298,6 +300,7 @@ internal object RouteCodec {
         is Route.Cards -> null
         Route.Charts -> obj("charts") {}
         Route.Liked -> obj("liked") {}
+        Route.Downloads -> obj("downloads") {}
         Route.History -> obj("history") {}
         Route.Stats -> obj("stats") {}
         Route.Forgotten -> obj("forgotten") {}
@@ -325,6 +328,7 @@ internal object RouteCodec {
             )
             "charts" -> Route.Charts
             "liked" -> Route.Liked
+            "downloads" -> Route.Downloads
             "history" -> Route.History
             "stats" -> Route.Stats
             "forgotten" -> Route.Forgotten

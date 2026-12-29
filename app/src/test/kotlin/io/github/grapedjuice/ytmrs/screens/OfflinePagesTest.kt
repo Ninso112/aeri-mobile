@@ -20,6 +20,7 @@ import io.github.grapedjuice.ytmrs.ui.openCardMenu
 import io.github.grapedjuice.ytmrs.ui.playCard
 import io.github.grapedjuice.ytmrs.ui.AlbumPage
 import io.github.grapedjuice.ytmrs.ui.ArtistScreen
+import io.github.grapedjuice.ytmrs.ui.DownloadsPage
 import io.github.grapedjuice.ytmrs.ui.LikedPage
 import io.github.grapedjuice.ytmrs.ui.Load
 import io.github.grapedjuice.ytmrs.ui.PlaylistPage
@@ -57,6 +58,7 @@ class OfflinePagesTest : OfflineScreens() {
                 is Route.Album -> AlbumPage(entry, route, model)
                 is Route.Playlist -> PlaylistPage(entry, route, model)
                 is Route.Artist -> ArtistScreen(entry, route, model)
+                Route.Downloads -> DownloadsPage(entry, model)
                 else -> LikedPage(entry, model)
             }
         }
@@ -151,6 +153,21 @@ class OfflinePagesTest : OfflineScreens() {
         inOrder("Slow Ferry", "Teapot Weather")
         assertTrue(!there("Harbor Lights") && !there(retry))
         play()
+    }
+
+    @Test
+    fun theDownloadsPage() {
+        app()
+        flow<Boolean>(services.offline, "_ready").value = true
+        open(Route.Downloads)
+        screen.onNodeWithText("Auto playlist · 5 songs").assertExists()
+        inOrder("Paper Kite Parade", "Teapot Weather", "Nine Green Ladders")
+        picture("offline_downloads_page_aeri")
+        play()
+        services.offline.index.remove("Teapot Weather")
+        settle()
+        screen.onNodeWithText("Auto playlist · 4 songs").assertExists()
+        assertTrue(!there("Teapot Weather"))
     }
 
     /** Only a record with every song on the phone makes the page the whole list. */

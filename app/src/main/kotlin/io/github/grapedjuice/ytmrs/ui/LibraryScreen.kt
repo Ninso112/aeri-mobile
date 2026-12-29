@@ -342,6 +342,8 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
     // "Find in library" found nothing: its one way on is to look at everything again.
     val notFound: @Composable () -> Unit = { NothingFound(stringResource(R.string.nothing_found)) { find.clearText() } }
     val phone = remember(downloaded) { ListsOnPhone(downloaded) }
+    // The Downloads playlist's songs.
+    val onPhone = remember(downloaded, content) { content.tracks(downloaded.map { it.track }) }
     // What each row is found by when they are sorted by name, for the letter beside the handle.
     val names = remember { RowNames() }
     LazyColumn(state = list, modifier = Modifier.underGlass().fillMaxSize(), contentPadding = if (picks.on) pageEndPadding() else dockPadding()) {
@@ -431,6 +433,20 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                             ) { ui.go(Route.Liked) },
                         )
                     }
+                    // Nothing to open before the first download.
+                    if (onPhone.isNotEmpty() && matches(ui.string(R.string.shortcut_downloads))) {
+                        add(
+                            LibItem(
+                                "downloads", ui.string(R.string.shortcut_downloads),
+                                ui.string(R.string.auto_playlist_count, ui.plural(R.plurals.songs_count, onPhone.size, onPhone.size)),
+                                emptyList(), art = { m -> DownloadsArt(m) }, onPhone = phone.all(onPhone),
+                                onLong = {
+                                    val name = ui.string(R.string.shortcut_downloads)
+                                    ui.openActions(songsMenu(ui, name, onPhone, PlaySource(SourceKind.Playlist, name)) { m -> DownloadsArt(m) })
+                                },
+                            ) { ui.go(Route.Downloads) },
+                        )
+                    }
                     if (matches(ui.string(R.string.history))) {
                         add(
                             LibItem(
@@ -474,7 +490,7 @@ private fun BoxScope.Library(model: AppModel, state: PlayerState, list: LazyList
                 } else if (!grid) {
                     item(key = "new") { NewPlaylistRow { ui.newPlaylist(null) } }
                 }
-                if (noneKept && q.isEmpty()) item(key = "offline-none") { nothingKept() }
+                if (noneKept && onPhone.isEmpty() && q.isEmpty()) item(key = "offline-none") { nothingKept() }
             }
             LibChip.Songs -> {
                 items(songs.size, key = { "s-" + songs[it].id }, contentType = { "song" }) { i ->
@@ -603,7 +619,7 @@ private class RowNames {
     fun at(item: Int): String? = names.getOrNull(item - first)
 
     private companion object {
-        val OWN = setOf("new", "liked", "history")
+        val OWN = setOf("new", "liked", "downloads", "history")
     }
 }
 
@@ -835,6 +851,14 @@ private val LikedViolet = Color(0xFF9B6BFF)
 /** What it has under the status bar: at the right it is half way to its second color. */
 private val LikedTop = UnderBar.Painted(LikedPink, Palette.mix(LikedPink, LikedViolet, 0.5f))
 
+/** The Downloads playlist's art: the arrow on the accent's soft color. */
+@Composable
+private fun DownloadsArt(modifier: Modifier) {
+    Box(modifier.background(Ytm.accentSoft), contentAlignment = Alignment.Center) {
+        Icon(Icons.Download, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.fillMaxSize(0.42f))
+    }
+}
+
 /** Recently played's art: the clock on the accent's soft color. */
 @Composable
 fun HistoryArt(modifier: Modifier) {
@@ -968,6 +992,39 @@ fun LikedPage(entry: Entry, model: AppModel) {
         )
     }
     CollectionScreen(entry, title, emptyList(), c, load, hasMore = false, failedMore = false, busy = false, onMore = {}, onRetry = { lib.loadRemote() })
+}
+
+/** Every downloaded song as one playlist, the latest first: swipe one away to take it off the phone. */
+@Composable
+fun DownloadsPage(entry: Entry, model: AppModel) {
+    val ui = LocalUi.current
+    val ready by ui.offline.ready.collectAsState()
+    val downloaded by ui.offline.index.entries.collectAsState()
+    val online by model.services.online.collectAsState()
+    val content = LocalContentFilter.current.withVideos()
+    val tracks = remember(downloaded, content) { content.tracks(downloaded.map { it.track }) }
+    val title = stringResource(R.string.shortcut_downloads)
+    val c = if (!ready) null else Collection(
+        title = title, thumbs = emptyList(), by = emptyList(),
+        meta = listOf(stringResource(R.string.auto_playlist), pluralString(R.plurals.songs_count, tracks.size, tracks.size)).joinToString(" · "),
+        description = null, tracks = tracks, numbered = false, more = emptyList(),
+        source = PlaySource(SourceKind.Playlist, title),
+        sortId = "downloads",
+        radio = null, shareUrl = null,
+        art = { m -> DownloadsArt(m) },
+        editing = Editing(
+            remove = { _, t -> ui.removeDownload(t) },
+            removeAll = { l -> ui.removeDownloads(l.map { it.id }, ui.plural(R.plurals.remove_n_downloads_body, l.size, l.size)) },
+            move = null,
+        ),
+        empty = stringResource(R.string.no_downloads),
+        emptyTitle = stringResource(R.string.no_downloads_yet),
+        emptyIcon = Icons.Download,
+        download = Downloadable(null) { tracks },
+        downloadsOnly = !online,
+    )
+    val load: Load<Unit> = if (ready) Load.Ready(Unit) else Load.Loading
+    CollectionScreen(entry, title, emptyList(), c, load, hasMore = false, failedMore = false, busy = false, onMore = {}, onRetry = {})
 }
 
 /** A playlist on the phone: swipe a song away (with Undo), drag its grip to move it, rename or delete it from the menu. */
