@@ -153,9 +153,9 @@ fun NameSheet(ui: Ui, ask: NameAsk) {
     }
 }
 
-/** A sheet's pill button: the accent when [filled], else the surface. */
+/** A sheet's pill button: the accent when [filled], else the surface. [spoken] is what a screen reader says, where [label] alone says too little. */
 @Composable
-fun SheetButton(label: String, filled: Boolean, enabled: Boolean, onClick: () -> Unit) {
+fun SheetButton(label: String, filled: Boolean, enabled: Boolean, spoken: String? = null, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     Box(
         Modifier.heightIn(min = 44.dp).sheetAction(Ytm.corners.button(22), filled, press, enabled)
@@ -163,7 +163,10 @@ fun SheetButton(label: String, filled: Boolean, enabled: Boolean, onClick: () ->
             .padding(horizontal = 20.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = actionInk(filled, enabled), style = tight(14.5.sp, FontWeight.Bold))
+        Text(
+            label, color = actionInk(filled, enabled), style = tight(14.5.sp, FontWeight.Bold),
+            modifier = if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken },
+        )
     }
 }
 

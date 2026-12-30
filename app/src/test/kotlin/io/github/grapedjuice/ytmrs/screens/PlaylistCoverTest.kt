@@ -11,20 +11,31 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
+import coil3.ColorImage
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
+import coil3.decode.DataSource
+import coil3.intercept.Interceptor
+import coil3.request.SuccessResult
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.ui.CoverChange
 import io.github.grapedjuice.ytmrs.ui.EditAsk
 import io.github.grapedjuice.ytmrs.ui.EditPlaylistSheet
 import io.github.grapedjuice.ytmrs.ui.LocalUi
 import io.github.grapedjuice.ytmrs.ui.PlaylistCover
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -82,21 +93,24 @@ class PlaylistCoverTest : OfflineScreens() {
         assertNull(runBlocking { PlaylistCover.read(context, Uri.fromFile(bad)) })
     }
 
+    /** The system's picker, which answers at once: the first picture, then the second... */
+    private fun picker() = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            private var n = 0
+
+            override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                dispatchResult(requestCode, Uri.parse("content://pictures/${++n}"))
+            }
+        }
+    }
+
     @Test
     fun thePickedPictureIsSavedAndSoIsTakingItOff() {
         app(downloads = false)
-        // The system's picker, which answers at once.
-        val picker = object : ActivityResultRegistryOwner {
-            override val activityResultRegistry = object : ActivityResultRegistry() {
-                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
-                    dispatchResult(requestCode, Uri.parse("content://pictures/1"))
-                }
-            }
-        }
         val saved = mutableListOf<CoverChange?>()
         val ask = EditAsk("Morning Commute", "", art("morning")) { _, _, _, cover -> saved += cover }
         show {
-            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) { Column { EditPlaylistSheet(LocalUi.current, ask) } }
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker()) { Column { EditPlaylistSheet(LocalUi.current, ask) } }
         }
         val save = screen.onNodeWithText(string(R.string.save))
         val remove = screen.onNodeWithText(string(R.string.edit_playlist_picture_remove))
@@ -113,4 +127,56 @@ class PlaylistCoverTest : OfflineScreens() {
         save.performClick()
         assertSame(CoverChange.Remove, saved.last())
     }
+
+    /** A large picture, or one from the cloud, takes a while. */
+    @Test
+    fun nothingIsSavedBeforeThePictureIsReadAndTheLastChoiceStays() {
+        app(downloads = false)
+        val read = mapOf("content://pictures/1" to CompletableDeferred<Unit>(), "content://pictures/2" to CompletableDeferred(), "content://pictures/3" to CompletableDeferred())
+        val slow = Interceptor { chain ->
+            val at = chain.request.data.toString()
+            // Not the same size, to tell them apart; one that is no longer wanted may still arrive.
+            read[at]?.let { withContext(NonCancellable) { it.await() } }
+            val side = 100 * (at.last().digitToIntOrNull() ?: 5)
+            SuccessResult(ColorImage(Color.RED, side, side), chain.request, DataSource.DISK)
+        }
+        SingletonImageLoader.setUnsafe(ImageLoader.Builder(context).components { add(slow) }.build())
+        val saved = mutableListOf<CoverChange?>()
+        val ask = EditAsk("Morning Commute", "", art("morning")) { _, _, _, cover -> saved += cover }
+        show {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker()) { Column { EditPlaylistSheet(LocalUi.current, ask) } }
+        }
+        val save = screen.onNodeWithText(string(R.string.save))
+        val change = screen.onNodeWithText(string(R.string.edit_playlist_picture_change))
+        val remove = screen.onNodeWithContentDescription(string(R.string.edit_playlist_picture_remove_label))
+        val loading = screen.onNodeWithContentDescription(string(R.string.loading))
+        loading.assertDoesNotExist()
+
+        change.performClick()
+        settle()
+        loading.assertExists()
+        save.assertIsNotEnabled()
+        picture("edit_playlist_picture_loading_aeri")
+        remove.performClick()
+        settle()
+        loading.assertDoesNotExist()
+        read.getValue("content://pictures/1").complete(Unit)
+        settle()
+        save.performClick()
+        assertSame("The picture came back", CoverChange.Remove, saved.last())
+
+        // The second is still read as the third is picked.
+        change.performClick()
+        settle()
+        change.performClick()
+        settle()
+        read.getValue("content://pictures/3").complete(Unit)
+        until("The picture was not read") { settle(); !there(loading) }
+        read.getValue("content://pictures/2").complete(Unit)
+        settle()
+        save.assertIsEnabled().performClick()
+        assertEquals(300, size((saved.last() as CoverChange.Set).jpeg).width)
+    }
+
+    private fun there(node: SemanticsNodeInteraction) = runCatching { node.assertExists() }.isSuccess
 }

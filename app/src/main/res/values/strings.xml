@@ -129,6 +129,7 @@
     <string name="retry">Try again</string>
     <string name="error_offline">You\'re offline. Check your connection and try again.</string>
     <string name="error_region">YouTube Music isn\'t available in your region.</string>
+    <string name="liked_page_limit">Paused after 500 pages. Try again to load the rest.</string>
     <string name="error_generic">Couldn\'t load this. Try again in a moment.</string>
 
     <!-- Pages -->
@@ -542,6 +543,8 @@
     <string name="edit_playlist_description_hint">Add an optional description</string>
     <string name="edit_playlist_picture_change">Change picture</string>
     <string name="edit_playlist_picture_remove">Remove</string>
+    <!-- What a screen reader says for the button above. -->
+    <string name="edit_playlist_picture_remove_label">Remove picture</string>
     <string name="edit_playlist_picture_unreadable">Couldn\'t read that picture</string>
     <string name="edit_playlist_picture_failed">Couldn\'t change the picture. The rest is saved.</string>
     <string name="edit_playlist_visibility">Visibility</string>

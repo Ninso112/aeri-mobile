@@ -13,6 +13,7 @@ import io.github.grapedjuice.ytmrs.innertube.PlaylistPage
 import io.github.grapedjuice.ytmrs.innertube.PlaylistPaging
 import io.github.grapedjuice.ytmrs.innertube.Shelf
 import io.github.grapedjuice.ytmrs.innertube.Track
+import io.github.grapedjuice.ytmrs.innertube.isLibraryArtist
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -155,7 +156,8 @@ class PageData(private val api: InnerTube, private val scope: CoroutineScope) {
         PagedSource(
             scope,
             first = {
-                val p = api.playlistStart(id)
+                // An artist's songs in the library come a few at a time: all of them at once, so Play and Shuffle take every one.
+                val p = if (isLibraryArtist(id)) api.playlist(id) else api.playlistStart(id)
                 seen.clear()
                 val tracks = PlaylistPaging.fresh(p.tracks, seen)
                 count = p.count

@@ -11,19 +11,29 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import coil3.SingletonImageLoader
@@ -38,6 +48,7 @@ import coil3.toBitmap
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -77,26 +88,44 @@ internal object PlaylistCover {
     }
 }
 
-/** The playlist's picture on its Edit sheet, as it is ([thumbs]) or as [change] makes it, with the buttons that change it. */
+/**
+ * The playlist's picture on its Edit sheet, as it is ([thumbs]) or as [change] makes it, with the
+ * buttons that change it. While a picked one is [reading] (a large one, or one from the cloud, takes
+ * a moment) it says so, and what is pressed meanwhile is what stays.
+ */
 @Composable
-internal fun CoverPick(ui: Ui, thumbs: List<Thumb>, change: CoverChange?, onChange: (CoverChange) -> Unit) {
+internal fun CoverPick(ui: Ui, thumbs: List<Thumb>, change: CoverChange?, reading: Boolean, onReading: (Boolean) -> Unit, onChange: (CoverChange) -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var job by remember { mutableStateOf<Job?>(null) }
     val done by rememberUpdatedState(onChange)
     // The system's own picker: the app sees the picked picture only, and needs no permission.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        ui.scope.launch {
+        job?.cancel()
+        onReading(true)
+        job = scope.launch {
             val jpeg = PlaylistCover.read(context, uri)
+            onReading(false)
             if (jpeg != null) done(CoverChange.Set(jpeg)) else ui.toast(ui.string(R.string.edit_playlist_picture_unreadable))
         }
     }
     Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         val shape = Ytm.corners.thumb(12)
-        if (change is CoverChange.Set) {
-            AsyncImage(change.jpeg, contentDescription = null, modifier = Modifier.size(COVER).clip(shape))
-        } else {
-            // Removed: YouTube Music makes its own once it is saved, so there is none to show yet.
-            Cover(if (change == null) thumbs else emptyList(), COVER, Modifier.size(COVER), shape)
+        Box(contentAlignment = Alignment.Center) {
+            if (change is CoverChange.Set) {
+                AsyncImage(change.jpeg, contentDescription = null, modifier = Modifier.size(COVER).clip(shape))
+            } else {
+                // Removed: YouTube Music makes its own once it is saved, so there is none to show yet.
+                Cover(if (change == null) thumbs else emptyList(), COVER, Modifier.size(COVER), shape)
+            }
+            if (reading) {
+                Box(
+                    Modifier.size(COVER).clip(shape).background(ComposeColor.Black.copy(alpha = 0.55f))
+                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    contentAlignment = Alignment.Center,
+                ) { BusyRing(ComposeColor.White, 28.dp, 3.dp) }
+            }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SheetButton(stringResource(R.string.edit_playlist_picture_change), filled = false, enabled = true) {
@@ -106,8 +135,15 @@ internal fun CoverPick(ui: Ui, thumbs: List<Thumb>, change: CoverChange?, onChan
                     ui.toast(ui.string(R.string.lyrics_no_file_picker))
                 }
             }
-            if (change != CoverChange.Remove) {
-                SheetButton(stringResource(R.string.edit_playlist_picture_remove), filled = false, enabled = true) { onChange(CoverChange.Remove) }
+            if (change != CoverChange.Remove || reading) {
+                SheetButton(
+                    stringResource(R.string.edit_playlist_picture_remove), filled = false, enabled = true,
+                    spoken = stringResource(R.string.edit_playlist_picture_remove_label),
+                ) {
+                    job?.cancel()
+                    onReading(false)
+                    onChange(CoverChange.Remove)
+                }
             }
         }
     }

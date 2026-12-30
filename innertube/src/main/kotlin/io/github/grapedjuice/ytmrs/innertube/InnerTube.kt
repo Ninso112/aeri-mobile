@@ -786,6 +786,10 @@ class InnerTube(
 
     /** The first page of a playlist (an `RD...` mix too); more with [playlistMore]. */
     suspend fun playlistStart(id: String): PlaylistPage {
+        if (isLibraryArtist(id)) {
+            return PageParse.libraryArtist(callSignedIn("browse", buildJsonObject { put("browseId", id) }), id)
+                ?: throw IOException("YouTube Music returned an empty library page")
+        }
         val plain = id.removePrefix("VL")
         // Podcast shows ("MPSP...") are browsed by their own id.
         val browseId = if (id.startsWith("MPSP")) id else "VL$plain"
