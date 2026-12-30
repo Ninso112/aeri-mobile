@@ -13,7 +13,7 @@ import io.github.grapedjuice.ytmrs.player.DownloadedListsJson
 import io.github.grapedjuice.ytmrs.player.Offline
 import io.github.grapedjuice.ytmrs.player.PlaybackPrefs
 import io.github.grapedjuice.ytmrs.player.SavedKind
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Downloads of more songs than this ask first. */
@@ -130,16 +130,22 @@ internal fun Ui.keepAdded(id: String, tracks: List<Track>) {
     offline.joined(id, tracks.filter { it.id in new })
 }
 
-/** Asks about each of [Offline.askJoined] in turn, once no other sheet is up; closing the question is a no. Runs until cancelled. */
+/**
+ * Asks about each of [Offline.askJoined] in turn, once no other sheet is up, the question before
+ * included; closing the question is a no. Runs until cancelled.
+ */
 internal suspend fun Ui.askJoined() {
-    combine(offline.askJoined, snapshotFlow { sheet == Sheet.None && over == Sheet.None }) { asks, free -> asks.firstOrNull().takeIf { free } }.collect { songs ->
-        if (songs == null) return@collect
+    while (true) {
+        val songs = offline.askJoined.first { it.isNotEmpty() }.first()
+        snapshotFlow { sheet == Sheet.None && over == Sheet.None }.first { free -> free }
         offline.asked(songs)
-        val name = offline.lists.kept(songs.listId)?.title ?: return@collect
+        val name = offline.lists.kept(songs.listId)?.title ?: continue
         val n = songs.tracks.size
-        ask(ConfirmAsk(plural(R.plurals.download_n_songs_title, n, n), string(R.string.kept_many_joined_body, name, sizeOf(n)), string(R.string.download)) {
+        val question = ConfirmAsk(plural(R.plurals.download_n_songs_title, n, n), string(R.string.kept_many_joined_body, name, sizeOf(n)), string(R.string.download)) {
             offline.download(songs.tracks, songs.listId)
-        })
+        }
+        ask(question)
+        snapshotFlow { confirm === question && (sheet == Sheet.Confirm || over == Sheet.Confirm) }.first { up -> !up }
     }
 }
 
