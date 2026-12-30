@@ -88,8 +88,8 @@ class Editing(
 /** Saving an album or someone else's playlist to the library: whether it is saved now, and what a tap does. */
 class SaveToggle(val saved: Boolean, val toggle: () -> Unit)
 
-/** A list that can be downloaded whole: its id ([listId], null for the phone's own), how to get every song, and its [card] for the record kept of it. [removeBody] is asked before all of it is taken off the phone, when naming the list says too little. */
-class Downloadable(val listId: String?, val card: Card? = null, val removeBody: String? = null, val all: suspend () -> List<Track>?)
+/** A list that can be downloaded whole: its id ([listId], null for the phone's own), how to get every song, and its [card] for the record kept of it. [removeBody] is asked before all of it is taken off the phone, when naming the list says too little. [asked]: it is the downloads themselves, so every song in it was asked for already. */
+class Downloadable(val listId: String?, val card: Card? = null, val removeBody: String? = null, val asked: Boolean = false, val all: suspend () -> List<Track>?)
 
 /** What a collection page shows, whichever kind it is. */
 data class Collection(
@@ -666,20 +666,20 @@ private fun SaveButton(save: SaveToggle) {
  * How far a list's download is: songs on the phone, songs still to come ([held] of them are Smart
  * downloads' and wait for Wi-Fi), and songs in the list.
  */
-internal class ListDownload(val done: Int, private val going: Int, private val held: Int, val total: Int, val ids: List<String>) {
+internal class ListDownload(val done: Int, private val going: Int, private val held: Int, val total: Int, val ids: List<String>, private val asked: Boolean) {
     val all: Boolean get() = total > 0 && done == total
 
     /** Songs only Smart downloads asked for don't count where more of the list can be downloaded. */
-    val active: Int get() = if (going == 0 && done + held < total) 0 else going + held
+    val active: Int get() = if (!asked && going == 0 && done + held < total) 0 else going + held
 
     /** Nothing runs before there is Wi-Fi, whatever Wi-Fi only is set to. */
     val onlyHeld: Boolean get() = active > 0 && going == 0
 
     companion object {
-        fun of(ids: List<String>, states: Map<String, DownloadState>, smart: Set<String>, smartHeld: Boolean): ListDownload {
+        fun of(ids: List<String>, states: Map<String, DownloadState>, smart: Set<String>, smartHeld: Boolean, asked: Boolean = false): ListDownload {
             val coming = ids.filter { states[it]?.status.let { s -> s == DownloadStatus.Queued || s == DownloadStatus.Downloading } }
             val held = if (smartHeld) coming.count { it in smart } else 0
-            return ListDownload(ids.count { states[it]?.status == DownloadStatus.Done }, coming.size - held, held, ids.size, ids)
+            return ListDownload(ids.count { states[it]?.status == DownloadStatus.Done }, coming.size - held, held, ids.size, ids, asked)
         }
     }
 }
@@ -697,7 +697,7 @@ private fun listDownload(c: Collection): ListDownload {
         (c.tracks.map { it.id } + asked).distinct()
     }
     val smart = remember(entries) { entries.filter { it.auto }.mapTo(HashSet()) { it.id } }
-    return ListDownload.of(ids, states, smart, smartHeld)
+    return ListDownload.of(ids, states, smart, smartHeld, asked = c.download?.asked == true)
 }
 
 /** What the songs still to come wait for, or null while they download. */
@@ -740,7 +740,7 @@ private fun DownloadButton(c: Collection, d: Downloadable) {
     }
     HeadButton(label, action, enabled = c.tracks.isNotEmpty(), tap) {
         when {
-            p.active > 0 -> DownloadMark(DownloadState(DownloadStatus.Downloading, p.done.toFloat() / (p.done + p.active)), Modifier.size(24.dp))
+            p.active > 0 -> DownloadMark(DownloadState(if (p.waiting() == null) DownloadStatus.Downloading else DownloadStatus.Queued, p.done.toFloat() / (p.done + p.active)), Modifier.size(24.dp))
             p.all -> Icon(Icons.CircleCheck, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(22.dp))
             else -> Icon(Icons.Download, contentDescription = null, tint = if (c.tracks.isNotEmpty()) Ytm.text else Ytm.text.copy(alpha = 0.38f), modifier = Modifier.size(22.dp))
         }

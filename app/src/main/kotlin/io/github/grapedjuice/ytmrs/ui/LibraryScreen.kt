@@ -1039,7 +1039,11 @@ fun DownloadsPage(entry: Entry, model: AppModel) {
         empty = stringResource(R.string.no_downloads),
         emptyTitle = stringResource(R.string.no_downloads_yet),
         emptyIcon = Icons.Download,
-        download = Downloadable(null, removeBody = pluralString(R.plurals.remove_all_downloads_body, tracks.size, tracks.size)) { tracks },
+        // Trying again what failed doesn't make the songs of Smart downloads the listener's own.
+        download = Downloadable(null, removeBody = pluralString(R.plurals.remove_all_downloads_body, tracks.size, tracks.size), asked = true) {
+            val smart = downloaded.filter { it.auto }.mapTo(HashSet()) { it.id }
+            tracks.filter { it.id !in smart }
+        },
         downloadsOnly = !online,
     )
     val load: Load<Unit> = if (ready) Load.Ready(Unit) else Load.Loading

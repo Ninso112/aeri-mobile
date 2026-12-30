@@ -30,4 +30,12 @@ class ListDownloadTest {
         assertEquals(1, of("done", "smart", "new", held = false).active)
         assertEquals(2, of("smart", "own", "new").active)
     }
+
+    /** On the Downloads page a song that is neither here nor on its way is one that failed. */
+    @Test
+    fun amongTheDownloadsTheyAlwaysWait() {
+        val all = ListDownload.of(listOf("done", "smart", "failed"), states, setOf("smart"), smartHeld = true, asked = true)
+        assertTrue(all.onlyHeld)
+        assertEquals(1, all.active)
+    }
 }
