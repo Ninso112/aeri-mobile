@@ -405,6 +405,11 @@
     <string name="downloaded">Heruntergeladen</string>
     <string name="downloading_n_of_m">Download %1$d von %2$d</string>
     <string name="all_downloaded">Alle Titel sind auf diesem Handy</string>
+    <string name="keep_downloaded">Downloads aktuell halten</string>
+    <string name="stop_keeping_downloaded">Nicht mehr aktuell halten</string>
+    <string name="toast_playlist_kept">Wird aktuell gehalten: Titel, die zu dieser Playlist hinzukommen, werden auch heruntergeladen</string>
+    <string name="toast_playlist_not_kept">Titel, die ab jetzt hinzukommen, werden nicht heruntergeladen. Die vorhandenen bleiben</string>
+    <string name="kept_many_joined_body">Diese Titel sind neu in %1$s, die aktuell gehalten wird. Sie brauchen etwa %2$s auf diesem Handy. Wenn du abbrichst, wirst du nicht noch einmal danach gefragt.</string>
     <string name="remove_downloads">Downloads entfernen</string>
     <string name="remove_downloads_title">Downloads entfernen?</string>
     <string name="remove_downloads_body">Die Titel von „%1$s“ werden von diesem Handy entfernt. Online spielen sie weiterhin.</string>
