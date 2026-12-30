@@ -47,6 +47,7 @@ internal val settingEntries: List<SettingEntry> = listOf(
 
     // Audio quality
     SettingEntry(SettingsPage.AudioQuality, R.string.audio_quality, "sound bitrate kbps 256 128 high standard premium data saver streaming"),
+    SettingEntry(SettingsPage.AudioQuality, R.string.music_premium, "youtube account subscription 256 high not detected", shown = { !signedOut(it) }),
     SettingEntry(SettingsPage.AudioQuality, R.string.audio_quality_mobile, "wifi sound bitrate cellular lte 5g data saver streaming"),
     SettingEntry(SettingsPage.AudioQuality, R.string.normalization, "volume loudness even level normal quiet"),
 
@@ -152,6 +153,8 @@ internal val settingEntries: List<SettingEntry> = listOf(
     SettingEntry(SettingsPage.Theme, R.string.theme_motion, "moving background blurred cover flowing animation"),
     SettingEntry(SettingsPage.Theme, R.string.dim_bright, "cover art darker white pictures"),
     SettingEntry(SettingsPage.Theme, R.string.hide_covers, "cover art pictures images text only"),
+    SettingEntry(SettingsPage.Theme, R.string.animated_covers, "cover moving motion video clips album art"),
+    SettingEntry(SettingsPage.Theme, R.string.clips_on_wifi, "animated covers clips video wifi mobile data cellular", under = R.string.animated_covers, or = R.string.animated_covers),
 
     // Motion
     SettingEntry(SettingsPage.Motion, R.string.animation_speed, "animations faster slower off"),
