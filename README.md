@@ -64,7 +64,7 @@ Aeri isn't the YouTube Music website in a wrapper. Every page is drawn by the ap
 - **Sound:** a 10-band equalizer with ready-made presets, your own, and AutoEq curves for your headphones. It can be kept separately for the phone's speaker, wired headphones and each Bluetooth device. Volume normalization, crossfeed, mono, balance and a night mode are there too.
 - **Speed and effects:** 0.5× to 2×, with or without changing the pitch, transpose up to an octave either way, and reverb. A song can remember its own sound.
 - **Sound quality:** about 130 kbps, or 256 kbps with YouTube Premium. Data saver picks smaller streams, and mobile data can have its own setting.
-- **Your own audio sources:** add one, and songs play from it when it has them, lossless included. Aeri comes with none.
+- **Your own audio sources:** add one, and songs play from it when it has them, lossless included, in the quality you pick where a source has several. Aeri comes with none.
 - **Songs, not music videos:** an official music video plays as its album recording when there is one. For the videos that are left, you can turn on skipping of the parts without music, as marked by SponsorBlock.
 - **Recognize a song:** the button in the search box listens for up to 12 seconds and finds what is playing around you.
 - **Explicit songs:** marked with an E. Hide explicit leaves them out of lists and autoplay, and YouTube's Restricted mode can be turned on as well. You can also hide any song or artist.

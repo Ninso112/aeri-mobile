@@ -75,11 +75,11 @@ class BackupStoreTest {
     private fun play(id: String, at: Long) = Play(song(id), startedMs = at, utcOffsetMin = 60, heardMs = 60_000, lengthMs = 200_000, ended = PlayEnd.Done)
     private fun json(vararg ids: String) = TrackJson.write(TrackJson.encodeList(ids.map(::song)))
 
-    private val open = UserSource("https://music.example", "Open", "a.open", enabled = true)
+    private val open = UserSource("https://music.example", "Open", "a.open", enabled = true, quality = "high")
 
     /** [open] as a backup brings it: with no id of its own making. */
     private val openBack = open.copy(id = "music.example")
-    private val secret = UserSource("https://box.example/s3cr3t-t0ken", "Box", "b.box", enabled = true, allowDownloads = true)
+    private val secret = UserSource("https://box.example/s3cr3t-t0ken", "Box", "b.box", enabled = true, allowDownloads = true, quality = "low")
 
     private fun full(): Phone = Phone(
         tmp.newFolder(),
@@ -249,7 +249,7 @@ class BackupStoreTest {
         val long = "0f8e7d6c5b4a39281706f5e4d3c2b1a0"
         val sources = listOf(
             UserSource("https://box.example/$key", "Box of $key", "box-$key"),
-            UserSource("https://two.example/?token=$key", "Two ($key)", "two"),
+            UserSource("https://two.example/?token=$key", "Two ($key)", "two", quality = "flac-$key"),
             UserSource("https://me:pass@three.example", "Three pass", "three"),
             // Its address has nothing to hide, but what the source made of itself does.
             UserSource("https://four.example", "Four $long", "four.$long"),
@@ -276,7 +276,7 @@ class BackupStoreTest {
     fun aSourceWithoutItsAddressWaitsForItWithItsSettings() {
         val off = UserSource("https://off.example/t0ken-1", "Off", "off", enabled = false)
         val old = Phone(tmp.newFolder(), FakeSettings(), FakeSecrets("sources" to UserSource.write(listOf(off, open, secret))))
-        val box = WaitingSource("Box", "box.example", enabled = true, allowDownloads = true, place = 2)
+        val box = WaitingSource("Box", "box.example", enabled = true, allowDownloads = true, place = 2, quality = "low")
         val new = empty()
         restore(zip(old), new)
         assertEquals(listOf(WaitingSource("Off", "off.example", enabled = false, allowDownloads = false, place = 0), box), waiting(new))

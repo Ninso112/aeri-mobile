@@ -62,6 +62,7 @@ import androidx.compose.ui.zIndex
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.sources.AddError
 import io.github.grapedjuice.ytmrs.innertube.sources.SourceNotAdded
+import io.github.grapedjuice.ytmrs.innertube.sources.SourceQuality
 import io.github.grapedjuice.ytmrs.innertube.sources.UserSource
 import io.github.grapedjuice.ytmrs.innertube.sources.onHomeNetwork
 import io.github.grapedjuice.ytmrs.player.sources.Sources
@@ -71,6 +72,8 @@ import io.github.grapedjuice.ytmrs.player.sources.moved
 import io.github.grapedjuice.ytmrs.player.sources.with
 import io.github.grapedjuice.ytmrs.player.sources.without
 import io.github.grapedjuice.ytmrs.ui.AppModel
+import io.github.grapedjuice.ytmrs.ui.Choice
+import io.github.grapedjuice.ytmrs.ui.ChoiceMenu
 import io.github.grapedjuice.ytmrs.ui.ConfirmAsk
 import io.github.grapedjuice.ytmrs.ui.IconButton
 import io.github.grapedjuice.ytmrs.ui.Icons
@@ -327,7 +330,7 @@ private sealed interface Tried {
     data class Failed(val text: Int) : Tried
 }
 
-/** One source: whether downloads may come from it, a test of it, and taking it away. The source is the one at [url], as the list has it now. */
+/** One source: whether downloads may come from it, the quality it is asked for where it has several, a test of it, and taking it away. The source is the one at [url], as the list has it now. */
 @Composable
 private fun SourceSheet(ui: Ui, sources: Sources, url: String) {
     val list by sources.list.list.collectAsState()
@@ -338,12 +341,26 @@ private fun SourceSheet(ui: Ui, sources: Sources, url: String) {
     val scope = rememberCoroutineScope()
     val network = rememberLocalNetwork()
     var tried by remember { mutableStateOf<Tried>(Tried.Not) }
+    var qualities by remember { mutableStateOf(emptyList<SourceQuality>()) }
+    LaunchedEffect(url) { qualities = sources.qualities(s) }
     Column(Modifier.padding(bottom = sheetBottom())) {
         SheetTitle(s.name)
         Text(s.host, color = Ytm.dim, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp))
         Column(Modifier.padding(horizontal = 6.dp)) {
             Toggle(stringResource(R.string.sources_allow_downloads), stringResource(R.string.sources_allow_downloads_detail), s.allowDownloads) { on ->
                 ui.changeSources(sources) { l -> l.edited(url) { it.copy(allowDownloads = on) } }
+            }
+            if (qualities.size > 1) {
+                val picked = qualities.firstOrNull { it.value == s.quality } ?: qualities.firstOrNull { it.default }
+                NavRow(Icons.Sliders, stringResource(R.string.audio_quality), picked?.label ?: stringResource(R.string.sources_quality_default)) {
+                    ui.openChoice(
+                        ChoiceMenu(ui.string(R.string.audio_quality), qualities.map { Choice(it.label, on = it == picked) }) { i ->
+                            // The source's own choice stays that, should it change its mind.
+                            val quality = qualities[i].takeUnless { it.default }?.value
+                            ui.changeSources(sources) { l -> l.edited(url) { it.copy(quality = quality) } }
+                        },
+                    )
+                }
             }
             val said = when (val t = tried) {
                 Tried.Not -> stringResource(R.string.sources_test_detail)
