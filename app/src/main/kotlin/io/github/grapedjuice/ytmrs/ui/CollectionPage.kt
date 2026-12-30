@@ -90,8 +90,8 @@ class Editing(
 /** Saving an album or someone else's playlist to the library: whether it is saved now, and what a tap does. */
 class SaveToggle(val saved: Boolean, val toggle: () -> Unit)
 
-/** A list that can be downloaded whole: its id ([listId], null for the phone's own), how to get every song, and its [card] for the record kept of it. [removeBody] is asked before all of it is taken off the phone, when naming the list says too little. */
-class Downloadable(val listId: String?, val card: Card? = null, val removeBody: String? = null, val all: suspend () -> List<Track>?)
+/** A list that can be downloaded whole: its id ([listId], null for the phone's own), how to get every song, and its [card] for the record kept of it. [removeBody] is asked before all of it is taken off the phone, when naming the list says too little. [asked]: it is the downloads themselves, so every song in it was asked for already. */
+class Downloadable(val listId: String?, val card: Card? = null, val removeBody: String? = null, val asked: Boolean = false, val all: suspend () -> List<Track>?)
 
 /** What a collection page shows, whichever kind it is. */
 data class Collection(
@@ -265,7 +265,7 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             },
             extra = if (own) {
                 listOf(
-                    Action(Icons.Pencil, ui.string(R.string.edit_playlist)) { ui.editPlaylist(route.id, h.title, h.description.orEmpty()) },
+                    Action(Icons.Pencil, ui.string(R.string.edit_playlist)) { ui.editPlaylist(route.id, h.title, h.description.orEmpty(), h.thumbs) },
                     Action(Icons.Trash, ui.string(R.string.delete_playlist), part = MenuPart.Away) { ui.deletePlaylist(route.id, h.title) },
                 )
             } else {
@@ -281,8 +281,9 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
     val letGo = remember(records) { ui.offline.lists.kept(route.id)?.let { ui.keepAction(it.id, null, enabled = true) } }
     // A mix has no end: there is no whole of it to wait for.
     val whole: (suspend () -> Whole<Track>)? = remember(src) { if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else suspend { src.loadAll() } }
+    val covers by ui.editor.covers.collectAsState()
     CollectionScreen(
-        entry, route.title.orEmpty(), route.thumbs, c, if (kept != null) Load.Ready(Unit) else load,
+        entry, route.title.orEmpty(), covers[route.id.removePrefix("VL")] ?: route.thumbs, c, if (kept != null) Load.Ready(Unit) else load,
         hasMore = paged?.token != null, failedMore = paged?.failed == true, busy = paged?.busy == true,
         // The downloaded copy, when that is what shows, is all there is to play.
         onMore = { src.more() }, onRetry = { src.load() }, whole = whole.takeIf { kept == null }, whileFailed = letGo,
@@ -691,11 +692,9 @@ private fun Header(
         }
         if (c?.download != null) {
             val p = listDownload(c)
-            val notMet by LocalUi.current.offline.notMet.collectAsState()
-            val waiting = io.github.grapedjuice.ytmrs.player.Offline.waitingText(notMet)
             if (p.active > 0) {
                 Text(
-                    if (waiting != null) stringResource(waiting) else stringResource(R.string.downloading_n_of_m, p.done + 1, p.done + p.active),
+                    p.text(),
                     color = Ytm.accentText, style = tight(12.5.sp, FontWeight.Bold),
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -749,9 +748,26 @@ private fun SaveButton(save: SaveToggle) {
     }
 }
 
-/** How far a list's download is: songs on the phone, songs still to come, and songs in the list. */
-private class ListDownload(val done: Int, val active: Int, val total: Int, val ids: List<String>) {
+/**
+ * How far a list's download is: songs on the phone, songs still to come ([held] of them are Smart
+ * downloads' and wait for Wi-Fi), and songs in the list.
+ */
+internal class ListDownload(val done: Int, private val going: Int, private val held: Int, val total: Int, val ids: List<String>, private val asked: Boolean) {
     val all: Boolean get() = total > 0 && done == total
+
+    /** Songs only Smart downloads asked for don't count where more of the list can be downloaded. */
+    val active: Int get() = if (!asked && going == 0 && done + held < total) 0 else going + held
+
+    /** Nothing runs before there is Wi-Fi, whatever Wi-Fi only is set to. */
+    val onlyHeld: Boolean get() = active > 0 && going == 0
+
+    companion object {
+        fun of(ids: List<String>, states: Map<String, DownloadState>, smart: Set<String>, smartHeld: Boolean, asked: Boolean = false): ListDownload {
+            val coming = ids.filter { states[it]?.status.let { s -> s == DownloadStatus.Queued || s == DownloadStatus.Downloading } }
+            val held = if (smartHeld) coming.count { it in smart } else 0
+            return ListDownload(ids.count { states[it]?.status == DownloadStatus.Done }, coming.size - held, held, ids.size, ids, asked)
+        }
+    }
 }
 
 @Composable
@@ -759,23 +775,28 @@ private fun listDownload(c: Collection): ListDownload {
     val ui = LocalUi.current
     val states by ui.offline.states.collectAsState()
     val entries by ui.offline.index.entries.collectAsState()
+    val smartHeld by ui.offline.smartHeld.collectAsState()
     val listId = c.download?.listId
     // The rows loaded so far, and every song asked for with this list (also those further down).
     val ids = remember(c.tracks, entries, listId) {
         val asked = if (listId == null) emptyList() else entries.filter { it.listId == listId }.map { it.id }
         (c.tracks.map { it.id } + asked).distinct()
     }
-    var done = 0
-    var active = 0
-    for (id in ids) {
-        when (states[id]?.status) {
-            DownloadStatus.Done -> done++
-            DownloadStatus.Queued, DownloadStatus.Downloading -> active++
-            else -> {}
-        }
-    }
-    return ListDownload(done, active, ids.size, ids)
+    val smart = remember(entries) { entries.filter { it.auto }.mapTo(HashSet()) { it.id } }
+    return ListDownload.of(ids, states, smart, smartHeld, asked = c.download?.asked == true)
 }
+
+/** What the songs still to come wait for, or null while they download. */
+@Composable
+private fun ListDownload.waiting(): Int? {
+    val notMet by LocalUi.current.offline.notMet.collectAsState()
+    return io.github.grapedjuice.ytmrs.player.Offline.waitingText(notMet)
+        ?: io.github.grapedjuice.ytmrs.player.R.string.download_waiting_wifi.takeIf { onlyHeld }
+}
+
+/** "Downloading 3 of 12", or what it waits for. */
+@Composable
+private fun ListDownload.text(): String = waiting()?.let { stringResource(it) } ?: stringResource(R.string.downloading_n_of_m, done + 1, done + active)
 
 /**
  * A list's download button: the arrow; while songs download, a ring filling up (tap to stop
@@ -787,7 +808,7 @@ private fun DownloadButton(c: Collection, d: Downloadable) {
     val p = listDownload(c)
     // What it is now, and what a tap does.
     val label = when {
-        p.active > 0 -> stringResource(R.string.downloading_n_of_m, p.done + 1, p.done + p.active)
+        p.active > 0 -> p.text()
         p.all -> stringResource(R.string.all_downloaded)
         else -> stringResource(R.string.download)
     }
@@ -805,7 +826,7 @@ private fun DownloadButton(c: Collection, d: Downloadable) {
     }
     HeadButton(label, action, enabled = c.tracks.isNotEmpty(), tap) {
         when {
-            p.active > 0 -> DownloadMark(DownloadState(DownloadStatus.Downloading, p.done.toFloat() / (p.done + p.active)), Modifier.size(24.dp))
+            p.active > 0 -> DownloadMark(DownloadState(if (p.waiting() == null) DownloadStatus.Downloading else DownloadStatus.Queued, p.done.toFloat() / (p.done + p.active)), Modifier.size(24.dp))
             p.all -> Icon(Icons.CircleCheck, contentDescription = null, tint = Ytm.accentText, modifier = Modifier.size(22.dp))
             else -> Icon(Icons.Download, contentDescription = null, tint = if (c.tracks.isNotEmpty()) Ytm.text else Ytm.text.copy(alpha = 0.38f), modifier = Modifier.size(22.dp))
         }
@@ -937,7 +958,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(
                 dimmed = filter.dims(t),
                 pick = pick(i),
                 onSelect = { select(i) },
-                grip = ed.move?.takeIf { shown.plain }?.let { move -> Grip(keys[i]) {
+                grip = ed.move?.takeIf { shown.plain }?.let { move -> Grip(keys[i] to i) {
                     detectDragGestures(
                         onDragStart = { r.lifted = i; r.dy = 0f },
                         onDrag = { ch, d -> ch.consume(); r.dy += d.y },

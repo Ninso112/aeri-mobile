@@ -1,5 +1,6 @@
 package io.github.grapedjuice.ytmrs.ui
 
+import androidx.compose.runtime.snapshotFlow
 import io.github.grapedjuice.ytmrs.R
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Podcasts
@@ -10,7 +11,9 @@ import io.github.grapedjuice.ytmrs.player.DownloadStatus
 import io.github.grapedjuice.ytmrs.player.DownloadedList
 import io.github.grapedjuice.ytmrs.player.DownloadedListsJson
 import io.github.grapedjuice.ytmrs.player.Offline
+import io.github.grapedjuice.ytmrs.player.PlaybackPrefs
 import io.github.grapedjuice.ytmrs.player.SavedKind
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /** Downloads of more songs than this ask first. */
@@ -33,11 +36,13 @@ fun Ui.download(tracks: List<Track>, listId: String? = null, name: String? = nul
     val record = about?.takeIf { tracks.isNotEmpty() }?.asDownloadedList(tracks)?.copy(keep = keep)
     // With every song on the phone already, the list itself is still noted.
     if (wanted.isEmpty()) {
+        offline.own(tracks)
         record?.let(offline.lists::put)
         if (keep) toast(string(R.string.toast_playlist_kept))
     }
     if (todo.isEmpty()) return
     val go = {
+        offline.own(tracks)
         offline.download(todo, listId)
         record?.let(offline.lists::put)
         // Off Wi-Fi with Wi-Fi only on (or on a network without internet) they wait: say so.
@@ -52,10 +57,11 @@ fun Ui.download(tracks: List<Track>, listId: String? = null, name: String? = nul
         go()
         return
     }
-    // About 3.5 MB a song (four minutes of 128 kbps AAC).
-    val size = android.text.format.Formatter.formatShortFileSize(context, todo.size * 3_500_000L)
-    ask(ConfirmAsk(plural(R.plurals.download_n_songs_title, todo.size, todo.size), string(R.string.download_large_body, size), string(R.string.download)) { go() })
+    ask(ConfirmAsk(plural(R.plurals.download_n_songs_title, todo.size, todo.size), string(R.string.download_large_body, sizeOf(todo.size)), string(R.string.download)) { go() })
 }
+
+/** What [songs] songs take, in words: about 3.5 MB each (four minutes of 128 kbps AAC). */
+private fun Ui.sizeOf(songs: Int): String = android.text.format.Formatter.formatShortFileSize(context, songs * 3_500_000L)
 
 /**
  * Puts the covers of [tracks] in the image cache, so a downloaded song shows its cover
@@ -121,7 +127,39 @@ internal fun Ui.keepAdded(id: String, tracks: List<Track>) {
     val list = offline.lists.kept(id) ?: return
     val new = DownloadedListsJson.joined(listOf(list), list.copy(tracks = tracks.map { it.id }))
     offline.lists.added(id, new.toList())
-    offline.download(tracks.filter { it.id in new && offline.index[it.id] == null }, id)
+    offline.joined(id, tracks.filter { it.id in new })
+}
+
+/** Asks about each of [Offline.askJoined] in turn, once no other sheet is up; closing the question is a no. Runs until cancelled. */
+internal suspend fun Ui.askJoined() {
+    combine(offline.askJoined, snapshotFlow { sheet == Sheet.None && over == Sheet.None }) { asks, free -> asks.firstOrNull().takeIf { free } }.collect { songs ->
+        if (songs == null) return@collect
+        offline.asked(songs)
+        val name = offline.lists.kept(songs.listId)?.title ?: return@collect
+        val n = songs.tracks.size
+        ask(ConfirmAsk(plural(R.plurals.download_n_songs_title, n, n), string(R.string.kept_many_joined_body, name, sizeOf(n)), string(R.string.download)) {
+            offline.download(songs.tracks, songs.listId)
+        })
+    }
+}
+
+/** Turns Smart downloads off; with songs it downloaded here, asks first whether they go or stay. */
+internal fun Ui.stopSmartDownloads(prefs: PlaybackPrefs) {
+    fun stop(keep: Boolean) {
+        prefs.setSmartDownloads(false)
+        offline.endSmart(keep)
+    }
+    val n = offline.index.entries.value.count { it.auto && it.size > 0 }
+    if (n == 0) return stop(keep = true)
+    ask(
+        ConfirmAsk(
+            string(R.string.smart_downloads_off_title), plural(R.plurals.smart_downloads_off_body, n, n), string(R.string.smart_downloads_delete),
+            other = string(R.string.smart_downloads_keep) to { stop(keep = true) },
+        ) {
+            stop(keep = false)
+            toast(string(R.string.toast_downloads_removed))
+        },
+    )
 }
 
 /** Takes [track] off the phone (or stops its download). */

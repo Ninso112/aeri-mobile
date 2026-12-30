@@ -5,6 +5,7 @@ import androidx.media3.session.MediaController
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.Implementation
 import org.robolectric.shadow.api.Shadow
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.longClick
@@ -21,9 +22,12 @@ import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.Target
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.player.DownloadedList
+import io.github.grapedjuice.ytmrs.player.Offline
 import io.github.grapedjuice.ytmrs.player.SavedKind
 import io.github.grapedjuice.ytmrs.ui.LocalUi
+import io.github.grapedjuice.ytmrs.ui.Sheet
 import io.github.grapedjuice.ytmrs.ui.Ui
+import io.github.grapedjuice.ytmrs.ui.askJoined
 import io.github.grapedjuice.ytmrs.ui.downloadedOf
 import io.github.grapedjuice.ytmrs.ui.openCardMenu
 import io.github.grapedjuice.ytmrs.ui.playCard
@@ -32,6 +36,7 @@ import io.github.grapedjuice.ytmrs.ui.ArtistScreen
 import io.github.grapedjuice.ytmrs.ui.DownloadsPage
 import io.github.grapedjuice.ytmrs.ui.LikedPage
 import io.github.grapedjuice.ytmrs.ui.Load
+import io.github.grapedjuice.ytmrs.ui.NotesPage
 import io.github.grapedjuice.ytmrs.ui.PlaylistPage
 import io.github.grapedjuice.ytmrs.ui.MadeUpServer
 import io.github.grapedjuice.ytmrs.innertube.InnerTube
@@ -368,6 +373,37 @@ class OfflinePagesTest : OfflineScreens() {
         screen.runOnIdle { stop.run() }
         until("It is still kept") { lists.kept(id) == null }
         settle()
+    }
+
+    @Test
+    fun manySongsNewInAKeptPlaylistAskOnceNoOtherSheetIsUp() {
+        app()
+        val offline = services.offline
+        offline.lists.put(DownloadedList("PL2", SavedKind.Playlist, "Rainy Window", tracks = listOf("Slow Ferry"), keep = true))
+        until("It is not kept") { offline.lists.kept("PL2") != null }
+        var made: Ui? = null
+        show {
+            made = LocalUi.current
+            LaunchedEffect(Unit) { made!!.askJoined() }
+        }
+        val ui = made!!
+        screen.runOnIdle { ui.openNotes(NotesPage("New", "Text")) }
+        val new = List(Offline.ASK_JOINED) { Track("new$it", "New $it") }
+        screen.runOnIdle { offline.joined("PL2", new) }
+        settle()
+        assertEquals(Sheet.Notes, ui.sheet)
+
+        screen.runOnIdle { ui.closeSheet() }
+        until("It did not ask") { settle(); ui.sheet == Sheet.Confirm }
+        assertEquals("Download 50 songs?", ui.confirm!!.title)
+        assertTrue(ui.confirm!!.body, "Rainy Window" in ui.confirm!!.body)
+        assertNull(offline.index["new0"])
+        // Closed, it is not asked again.
+        screen.runOnIdle { ui.closeSheet() }
+        settle()
+        assertEquals(Sheet.None, ui.sheet)
+        screen.runOnIdle { ui.confirm!!.run() }
+        until("They are not downloaded") { new.all { offline.index[it.id] != null } }
     }
 
     @Test
