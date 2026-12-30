@@ -75,7 +75,7 @@ enum class SettingsPage {
     Storage, Sources, History, Backup,
     HomeSections, Hidden, Content,
     Theme, CommunityThemes, Motion,
-    Computer, Connections,
+    Computer, Connections, Discord,
     Updates, About, Licenses;
 
     companion object {

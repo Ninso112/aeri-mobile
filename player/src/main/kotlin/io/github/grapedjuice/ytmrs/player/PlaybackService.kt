@@ -147,6 +147,7 @@ class PlaybackService : MediaLibraryService() {
         rules = QueueRules(services, main)
         lastQueue = LastQueuePart(services, { queueNow(player) }) { queue, play -> putBack(player, queue, play) }
         val plug = PlugPart(this, services, main)
+        val playingNow = PlayingNowPart(applicationContext, services, main)
         staleStreams = StaleStreams(services, main)
         parts = listOf(
             rules,
@@ -165,7 +166,7 @@ class PlaybackService : MediaLibraryService() {
             Crossfader(services, main, fader) { newPlayer(handleAudioFocus = false) },
             staleStreams,
             LikeWatch(services, main),
-            PlayingNowPart(applicationContext, services, main),
+            playingNow,
             SoundInfoPart(services),
             SourcesAhead(services, main),
             LinkPart(
@@ -200,7 +201,13 @@ class PlaybackService : MediaLibraryService() {
         restoreQueue(player)
         services.jam.attach(player)
         // While in a jam the service stays up, paused or not, so the room is kept.
-        services.onJamChanged = { main.post { triggerNotificationUpdate() } }
+        services.onJamChanged = {
+            main.post {
+                triggerNotificationUpdate()
+                // Sent again though the song is the same: the card's button goes with the jam.
+                playingNow.tellDiscord()
+            }
+        }
         // And while it plays on a speaker, which fetches its songs from here.
         scope.launch(Dispatchers.Main) {
             services.casting.state.drop(1).collect {
