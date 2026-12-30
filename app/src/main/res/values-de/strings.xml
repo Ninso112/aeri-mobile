@@ -46,7 +46,7 @@
     <string name="like">Gefällt mir</string>
     <string name="unlike">Like entfernen</string>
     <string name="liked">Gefällt dir</string>
-    <string name="dislike">Mag ich nicht</string>
+    <string name="dislike">Gefällt mir nicht</string>
     <string name="more_options">Weitere Optionen</string>
     <string name="playing_from">Wiedergabe aus</string>
     <string name="playing_from_playlist">Wiedergabe aus der Playlist</string>
@@ -604,8 +604,8 @@
     <string name="related_none">YouTube Music hat hierzu nichts Ähnliches.</string>
 
     <!-- Settings > Playback. -->
-    <string name="skip_on_dislike">Bei „Mag ich nicht“ weiterschalten</string>
-    <string name="skip_on_dislike_detail">Schaltet weiter, sobald YouTube Music „Mag ich nicht“ bestätigt hat. Gäste einer Hörsession folgen der Wiedergabe des Gastgebers.</string>
+    <string name="skip_on_dislike">Bei „Gefällt mir nicht“ weiterschalten</string>
+    <string name="skip_on_dislike_detail">Schaltet weiter, sobald YouTube Music „Gefällt mir nicht“ bestätigt hat. Gäste einer Hörsession folgen der Wiedergabe des Gastgebers.</string>
 
     <!-- Settings > Playback: the equalizer, speed, and the shuffle options. -->
     <string name="equalizer">Equalizer</string>

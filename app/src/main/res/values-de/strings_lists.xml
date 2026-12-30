@@ -8,7 +8,7 @@
     <string name="hide_videos_detail">Listen, Suche und Radio enthalten nur Titel. In deiner Mediathek und deinen eigenen Playlists bleiben die Videos.</string>
     <string name="hide_shorts">„In Shorts gehört“ ausblenden</string>
     <string name="hide_shorts_detail">Lässt diese Reihe auf der Startseite weg.</string>
-    <string name="dim_disliked">Titel mit „Mag ich nicht“ abblenden</string>
+    <string name="dim_disliked">Titel mit „Gefällt mir nicht“ abblenden</string>
     <string name="dim_disliked_detail">Zeigt Titel, die du nicht magst, in gedämpften Farben.</string>
     <!-- An album or playlist whose every song is left out by those switches. -->
     <string name="all_left_out">Einstellungen › Filter und Sprache lässt hier alle Titel weg.</string>
