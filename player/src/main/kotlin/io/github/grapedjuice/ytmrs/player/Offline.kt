@@ -78,7 +78,13 @@ class Offline internal constructor(private val context: Context, private val ser
     /** The account's liked songs, as last read. */
     val likedIds = LikedIds { File(dir, "liked.json") }
 
-    /** Songs the listener took off the phone while Smart downloads was on: it doesn't bring them back. */
+    /** Songs disliked on the account from this phone: YouTube Music has no list of them to read. */
+    val dislikedIds = LikedIds { File(dir, "disliked.json") }
+
+    /**
+     * Songs the listener took off the phone while Smart downloads was on, and music videos that are
+     * here as their song already: it doesn't bring them back.
+     */
     val leftOut = LikedIds { File(dir, "smart_left_out.json") }
 
     /** Lists as loaded from the account: their records follow ([DownloadedListsJson.seen]). */
@@ -298,7 +304,11 @@ class Offline internal constructor(private val context: Context, private val ser
     /** Does what [plan] says, but for songs that became the listener's own since it was made. */
     @MainThread
     fun smart(plan: SmartDownloads.Plan) {
-        drop(plan.drop.filter { index[it]?.auto == true })
+        val gone = plan.drop.mapNotNull { index[it] }.filter { it.auto }
+        val own = index.entries.value.filter { !it.auto }.flatMapTo(HashSet()) { it.names }
+        // Which song a video is kept as is forgotten with it, so it would be fetched again.
+        leftOut.add(gone.filter { d -> d.names.any { it in own } }.map { it.id })
+        drop(gone.map { it.id })
         if (plan.fetch.isNotEmpty()) download(plan.fetch, auto = true)
     }
 

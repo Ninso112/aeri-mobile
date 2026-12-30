@@ -59,6 +59,7 @@ import io.github.grapedjuice.ytmrs.innertube.Shelf
 import io.github.grapedjuice.ytmrs.innertube.Thumb
 import io.github.grapedjuice.ytmrs.innertube.Track
 import io.github.grapedjuice.ytmrs.innertube.coverUrl
+import io.github.grapedjuice.ytmrs.innertube.isLibraryArtist
 import io.github.grapedjuice.ytmrs.innertube.show
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -87,8 +88,8 @@ class Editing(
 /** Saving an album or someone else's playlist to the library: whether it is saved now, and what a tap does. */
 class SaveToggle(val saved: Boolean, val toggle: () -> Unit)
 
-/** A list that can be downloaded whole: its id ([listId], null for the phone's own), how to get every song, and its [card] for the record kept of it. */
-class Downloadable(val listId: String?, val card: Card? = null, val all: suspend () -> List<Track>?)
+/** A list that can be downloaded whole: its id ([listId], null for the phone's own), how to get every song, and its [card] for the record kept of it. [removeBody] is asked before all of it is taken off the phone, when naming the list says too little. */
+class Downloadable(val listId: String?, val card: Card? = null, val removeBody: String? = null, val all: suspend () -> List<Track>?)
 
 /** What a collection page shows, whichever kind it is. */
 data class Collection(
@@ -219,11 +220,14 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
         val all = if (p.token == null) p.items.map { it.id } else emptyList()
         ui.offline.seenLists(listOf(DownloadedList(route.id, if (show) SavedKind.Podcast else SavedKind.Playlist, p.head.title, by, p.head.thumbs, all)))
     }
+    // An artist's songs in the account's library, from their page: only the account sees it.
+    val library = isLibraryArtist(route.id)
     val c = kept ?: paged?.let { p ->
-        val h = p.head
+        // The library's page is headed by the artist's name alone: theirs said what the list is.
+        val h = if (library && route.title != null) p.head.copy(title = route.title) else p.head
         // One of the account's own playlists (not Liked Music or a mix): its songs can be taken out and moved, and it renamed or deleted.
         val own = signedIn && h.owned && PlaylistEditor.editable(route.id)
-        val saved = if (signedIn && !h.owned && PlaylistEditor.editable(route.id) && !io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) {
+        val saved = if (signedIn && !h.owned && PlaylistEditor.editable(route.id) && !library && !io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) {
             ui.editor.saved(io.github.grapedjuice.ytmrs.innertube.Target.Playlist(route.id), remote)
         } else {
             null
@@ -233,7 +237,7 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             title = h.title,
             thumbs = h.thumbs,
             by = h.owners,
-            meta = listOfNotNull(playlistWord, songs, minutes).joinToString(" · "),
+            meta = listOfNotNull(playlistWord.takeIf { !library }, songs, minutes).joinToString(" · "),
             description = h.description,
             tracks = p.items,
             numbered = false,
@@ -242,11 +246,11 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             oneArtist = route.artist != null,
             // A mix goes on for as long as it is asked: there is no whole list to put in order.
             sortId = if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else route.id,
-            radio = if (episodes) null else "RDAMPL${route.id}",
+            radio = if (episodes || library) null else "RDAMPL${route.id}",
             episodes = episodes,
-            shareUrl = "https://music.youtube.com/playlist?list=${Podcasts.listId(route.id)}",
-            // A mix has no end: not one to download.
-            download = if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else Downloadable(route.id, pin) { if (p.token == null) p.items else model.allPlaylistTracks(route.id) },
+            shareUrl = if (library) null else "https://music.youtube.com/playlist?list=${Podcasts.listId(route.id)}",
+            // A mix has no end: not one to download. The library's songs download as songs, with no list kept of them.
+            download = if (io.github.grapedjuice.ytmrs.innertube.isEndlessMix(route.id)) null else Downloadable(route.id.takeIf { !library }, pin.takeIf { !library }) { if (p.token == null) p.items else model.allPlaylistTracks(route.id) },
             editing = if (own) {
                 Editing(
                     remove = { _, t -> ui.removeFromPlaylist(route.id, h.title, t) },
@@ -267,7 +271,7 @@ fun PlaylistPage(entry: Entry, route: Route.Playlist, model: AppModel) {
             },
             empty = if (own) ui.string(R.string.playlist_empty) else null,
             save = saved?.let { sv -> SaveToggle(sv) { ui.savePlaylist(route.id, h.title, h.thumbs, h.owners.firstOrNull()?.name.orEmpty(), !sv) } },
-            pin = pin,
+            pin = pin.takeIf { !library },
         )
     }
     CollectionScreen(
@@ -291,6 +295,8 @@ fun CollectionScreen(
     onRetry: () -> Unit,
     /** Its rows are led by numbers, not covers: for what stands in for them while they load. */
     numbered: Boolean = false,
+    /** Liked songs can show rows before whole-list actions are available. */
+    preview: Boolean = false,
 ) {
     val ui = LocalUi.current
     val filters = LocalContentFilter.current
@@ -336,7 +342,6 @@ fun CollectionScreen(
         val own = Ytm.light
         val shade = remember(behind, own) { behind?.let { BarShade.of(it, own) } }
         val reorder = remember { Reorder() }
-        val playable = c != null && c.tracks.isNotEmpty()
         // The list as it is looked at: sorted, searched, and picked from.
         val find = rememberTextFieldState()
         val picks = remember { SongPicks() }
@@ -348,6 +353,9 @@ fun CollectionScreen(
         val sort = SongSort.of(ListSorts.of(sorts, c?.sortId), kind)
         val query = find.text.toString()
         val shown = rememberListShown(c?.tracks.orEmpty(), sort, query)
+        // Sorting can still be showing the last batch when the final page arrives.
+        val partial = preview || (c?.sortId == "LM" && shown.tracks != c.tracks)
+        val playable = !partial && c != null && c.tracks.isNotEmpty()
         val rowKeys = remember(shown.tracks) { SongPicks.rowKeys(shown.tracks) }
         // Sorting and finding need the whole list: the rest of it loads without being scrolled to.
         val wholeList = c?.sortId != null && (sort != SongSort.Default || query.isNotBlank() || picks.on)
@@ -386,7 +394,10 @@ fun CollectionScreen(
                     }) {
                         // A cover the app draws itself has none to blur.
                         CoverHead(thumbs, c?.art, tintFrom.takeIf { c?.art == null }, list, pull, shade, Modifier.matchParentSize())
-                        Header(title, c, load is Load.Loading, arrival, playAnchor, titleAnchor, playable, onPlay = { play(false) }, onShuffle = { play(true) }, onRadio = radio)
+                        Column {
+                            Header(title, c, load is Load.Loading, arrival, playAnchor, titleAnchor, playable, onPlay = { play(false) }, onShuffle = { play(true) }, onRadio = radio)
+                            if (failedMore && load is Load.Failed) Failed(load.message, onRetry = onMore)
+                        }
                     }
                 }
                 when {
@@ -395,8 +406,12 @@ fun CollectionScreen(
                         // The tools themselves are over the list ([PinnedTools]).
                         if (tools) item(key = TOOLS) { Spacer(Modifier.height(with(LocalDensity.current) { toolsPx.toDp() })) }
                         val pick = { i: Int -> if (picks.on) Pick(rowKeys[i] in picks.keys) { picks.toggle(rowKeys[i]) } else null }
+                        val playRow = { i: Int ->
+                            // Play exactly the snapshot the user tapped. Later pages must not restart it.
+                            ui.player.play(shown.songs, shown.order.indexOf(i), c.source)
+                        }
                         if (ed != null) {
-                            editableRows(c, shown, ed, state.mediaId, reorder, filter, arrival, pick, glow) { i -> picks.start(rowKeys[i]) }
+                            editableRows(shown, ed, state.mediaId, reorder, filter, arrival, pick, glow, playRow) { i -> picks.start(rowKeys[i]) }
                         } else {
                             items(shown.rows.size, key = { "t${shown.rows[it]}" }, contentType = { "song" }) { at ->
                                 val i = shown.rows[at]
@@ -406,7 +421,7 @@ fun CollectionScreen(
                                     Glow(glow, i)
                                     SongRow(
                                         t, isNow,
-                                        onClick = { ui.player.play(shown.songs, shown.order.indexOf(i), c.source) },
+                                        onClick = { playRow(i) },
                                         lead = if (c.numbered) Lead.Number(t.trackNr ?: (i + 1)) else Lead.Cover,
                                         sub = when {
                                             c.numbered -> linkedText(t.artistLine, t.artists)
@@ -437,7 +452,7 @@ fun CollectionScreen(
                             }
                         }
                         if (busy) item(key = "busy") { Loading(rows = 2) }
-                        if (failedMore) item(key = "retry") { Failed(R.string.error_generic, onRetry = onMore) }
+                        if (failedMore && load !is Load.Failed) item(key = "retry") { Failed(R.string.error_generic, onRetry = onMore) }
                         c.description?.takeIf { it.isNotBlank() }?.let { d -> item(key = "desc") { Description(d) } }
                         for (s in c.more) shelfItems(s, state.mediaId)
                         // A few songs found: room under them, so the find box stays where it is.
@@ -460,7 +475,7 @@ fun CollectionScreen(
             if (tools) ToolsWash(list, barPx) { toolsPx }
             GlassHeader(
                 title, scrolled, collapsed, onBack = { ui.nav.pop() },
-                onMore = c?.let { cc -> { ui.openActions(collectionMenu(ui, cc.copy(tracks = shown.songs), play, radio) { picks.start() }) } },
+                onMore = c?.takeUnless { partial }?.let { cc -> { ui.openActions(collectionMenu(ui, cc.copy(tracks = shown.songs), play, radio) { picks.start() }) } },
                 underClock = underClock,
                 cover = { m ->
                     val art = c?.art
@@ -484,7 +499,7 @@ fun CollectionScreen(
             FloatingPlay(fplay && playable && !picks.on, stringResource(R.string.play), beside = pointed, onClick = { play(false) })
             // In the order they are shown in.
             val picked = remember(shown, picks.keys) { shown.order.filter { rowKeys[it] in picks.keys }.map { shown.tracks[it] } }
-            PickBar(picks, here = ui.nav.top.key == entry.key, picked, remember(shown) { shown.rows.map { rowKeys[it] } }, c?.source, remove = c?.editing?.removeAll)
+            PickBar(picks, here = ui.nav.top.key == entry.key, picked, remember(shown) { shown.rows.map { rowKeys[it] } }, c?.source, remove = c?.editing?.removeAll, allowAll = !partial)
         }
     }
 }
@@ -595,11 +610,9 @@ private fun Header(
         }
         if (c?.download != null) {
             val p = listDownload(c)
-            val notMet by LocalUi.current.offline.notMet.collectAsState()
-            val waiting = io.github.grapedjuice.ytmrs.player.Offline.waitingText(notMet)
             if (p.active > 0) {
                 Text(
-                    if (waiting != null) stringResource(waiting) else stringResource(R.string.downloading_n_of_m, p.done + 1, p.done + p.active),
+                    p.text(),
                     color = Ytm.accentText, style = tight(12.5.sp, FontWeight.Bold),
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -649,9 +662,26 @@ private fun SaveButton(save: SaveToggle) {
     }
 }
 
-/** How far a list's download is: songs on the phone, songs still to come, and songs in the list. */
-private class ListDownload(val done: Int, val active: Int, val total: Int, val ids: List<String>) {
+/**
+ * How far a list's download is: songs on the phone, songs still to come ([held] of them are Smart
+ * downloads' and wait for Wi-Fi), and songs in the list.
+ */
+internal class ListDownload(val done: Int, private val going: Int, private val held: Int, val total: Int, val ids: List<String>) {
     val all: Boolean get() = total > 0 && done == total
+
+    /** Songs only Smart downloads asked for don't count where more of the list can be downloaded. */
+    val active: Int get() = if (going == 0 && done + held < total) 0 else going + held
+
+    /** Nothing runs before there is Wi-Fi, whatever Wi-Fi only is set to. */
+    val onlyHeld: Boolean get() = active > 0 && going == 0
+
+    companion object {
+        fun of(ids: List<String>, states: Map<String, DownloadState>, smart: Set<String>, smartHeld: Boolean): ListDownload {
+            val coming = ids.filter { states[it]?.status.let { s -> s == DownloadStatus.Queued || s == DownloadStatus.Downloading } }
+            val held = if (smartHeld) coming.count { it in smart } else 0
+            return ListDownload(ids.count { states[it]?.status == DownloadStatus.Done }, coming.size - held, held, ids.size, ids)
+        }
+    }
 }
 
 @Composable
@@ -659,23 +689,28 @@ private fun listDownload(c: Collection): ListDownload {
     val ui = LocalUi.current
     val states by ui.offline.states.collectAsState()
     val entries by ui.offline.index.entries.collectAsState()
+    val smartHeld by ui.offline.smartHeld.collectAsState()
     val listId = c.download?.listId
     // The rows loaded so far, and every song asked for with this list (also those further down).
     val ids = remember(c.tracks, entries, listId) {
         val asked = if (listId == null) emptyList() else entries.filter { it.listId == listId }.map { it.id }
         (c.tracks.map { it.id } + asked).distinct()
     }
-    var done = 0
-    var active = 0
-    for (id in ids) {
-        when (states[id]?.status) {
-            DownloadStatus.Done -> done++
-            DownloadStatus.Queued, DownloadStatus.Downloading -> active++
-            else -> {}
-        }
-    }
-    return ListDownload(done, active, ids.size, ids)
+    val smart = remember(entries) { entries.filter { it.auto }.mapTo(HashSet()) { it.id } }
+    return ListDownload.of(ids, states, smart, smartHeld)
 }
+
+/** What the songs still to come wait for, or null while they download. */
+@Composable
+private fun ListDownload.waiting(): Int? {
+    val notMet by LocalUi.current.offline.notMet.collectAsState()
+    return io.github.grapedjuice.ytmrs.player.Offline.waitingText(notMet)
+        ?: io.github.grapedjuice.ytmrs.player.R.string.download_waiting_wifi.takeIf { onlyHeld }
+}
+
+/** "Downloading 3 of 12", or what it waits for. */
+@Composable
+private fun ListDownload.text(): String = waiting()?.let { stringResource(it) } ?: stringResource(R.string.downloading_n_of_m, done + 1, done + active)
 
 /**
  * A list's download button: the arrow; while songs download, a ring filling up (tap to stop
@@ -687,7 +722,7 @@ private fun DownloadButton(c: Collection, d: Downloadable) {
     val p = listDownload(c)
     // What it is now, and what a tap does.
     val label = when {
-        p.active > 0 -> stringResource(R.string.downloading_n_of_m, p.done + 1, p.done + p.active)
+        p.active > 0 -> p.text()
         p.all -> stringResource(R.string.all_downloaded)
         else -> stringResource(R.string.download)
     }
@@ -699,7 +734,7 @@ private fun DownloadButton(c: Collection, d: Downloadable) {
     val tap: () -> Unit = {
         when {
             p.active > 0 -> ui.cancelDownloads(p.ids)
-            p.all -> ui.removeDownloads(p.ids, ui.string(R.string.remove_downloads_body, c.title))
+            p.all -> ui.removeDownloads(p.ids, d.removeBody ?: ui.string(R.string.remove_downloads_body, c.title))
             else -> ui.downloadAll(d.listId, d.card, d.all)
         }
     }
@@ -789,7 +824,6 @@ class Reorder {
 
 /** A list's songs that can be swiped away (with Undo) and moved by their grips. */
 private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(
-    c: Collection,
     /** Its songs as they are shown: only the list's own order, whole, can be changed by the grips. */
     shown: ListShown,
     ed: Editing,
@@ -799,11 +833,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(
     arrival: Cascade,
     pick: (Int) -> Pick?,
     glow: RowGlow,
+    playRow: (Int) -> Unit,
     select: (Int) -> Unit,
 ) {
     val keys = stableTrackKeys(shown.tracks)
     items(shown.rows.size, key = { keys[shown.rows[it]] }, contentType = { "song" }) { at ->
-        val ui = LocalUi.current
         val i = shown.rows[at]
         val t = shown.tracks[i]
         val motion = LocalMotion.current
@@ -833,7 +867,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.editableRows(
             Glow(glow, i)
             SongRow(
                 t, t.id == playing,
-                onClick = { ui.player.play(shown.songs, shown.order.indexOf(i), c.source) },
+                onClick = { playRow(i) },
                 onRemove = { ed.remove(i, t) },
                 dimmed = filter.dims(t),
                 pick = pick(i),

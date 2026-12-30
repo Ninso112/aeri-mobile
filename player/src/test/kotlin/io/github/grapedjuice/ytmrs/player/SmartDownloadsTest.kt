@@ -77,6 +77,15 @@ class SmartDownloadsTest {
     }
 
     @Test
+    fun aVideoDroppedForTheListenersSongIsNotFetchedAgain() {
+        val plays = List(3) { play("video") } + List(2) { play("b") } + play("c")
+        val here = listOf(got("video", auto = true).copy(song = Track("song", "song")), got("song", auto = false))
+        val p = plan(plays, downloads = here)
+        assertEquals(setOf("video"), p.drop)
+        assertEquals(listOf("b", "c"), p.fetch.map { it.id })
+    }
+
+    @Test
     fun theListenersOwnAndLikedOnesStayAndDontCount() {
         val plays = List(4) { play("own") } + List(3) { play("liked") } + List(2) { play("b") } + play("c")
         val p = plan(plays, downloads = listOf(got("own", auto = false), got("other", auto = false), got("liked", auto = true)), wanted = setOf("liked"))

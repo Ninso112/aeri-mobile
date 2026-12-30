@@ -81,7 +81,12 @@ data class TrackPage(val tracks: List<Track>, val continuation: String?)
 /** One more page of cards (search results, an artist's releases). */
 data class CardPage(val cards: List<Card>, val continuation: String?)
 
-enum class ArtistShelfKind { Albums, Singles, Videos, Playlists, Artists, Other }
+enum class ArtistShelfKind {
+    Albums, Singles, Videos, Playlists, Artists, Other,
+
+    /** Some of the artist's songs and albums in the account's library ("From your library"); signed in only. */
+    Library,
+}
 
 /** One shelf of an artist page. */
 data class ArtistShelf(

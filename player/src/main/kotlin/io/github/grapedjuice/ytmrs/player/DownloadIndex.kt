@@ -36,6 +36,7 @@ data class Downloaded(
     val mime: String? = null,
     /** Bytes; 0 until the file is complete. */
     val size: Long = 0,
+    /** dB over -14 LUFS. */
     val loudnessDb: Float? = null,
     /** The audio provider its file is from, by its id; null for YouTube's. */
     val from: String? = null,
@@ -52,6 +53,22 @@ data class Downloaded(
 
 /** [Downloaded] entries as `downloads.json` holds them, newest first. Plain data, no Android. */
 object DownloadsJson {
+    /** Beside "loudness" when it is over -14 LUFS; one saved without it is as the player answered. */
+    private const val BASE = "loudnessBase"
+
+    /**
+     * The figure of an entry saved without [BASE], over -14 LUFS. YouTube's 256 kbps files came
+     * from a player that measures against -7, so theirs is 7 dB short. The format isn't
+     * in this file: a download over 192 kbps on average is taken for one.
+     */
+    private fun unmarkedLoudness(d: Downloaded): Float? {
+        val db = d.loudnessDb ?: return null
+        // The length of the audio in the file.
+        val seconds = (d.song ?: d.track).duration ?: return db
+        val high = d.from == null && seconds > 0 && d.size * 8 > 192_000L * seconds
+        return if (high) db + 7 else db
+    }
+
     fun encode(list: List<Downloaded>): JsonElement = JsonArray(
         list.map { d ->
             buildJsonObject {
@@ -60,7 +77,10 @@ object DownloadsJson {
                 d.listId?.let { put("list", it) }
                 d.mime?.let { put("mime", it) }
                 if (d.size > 0) put("size", d.size)
-                d.loudnessDb?.let { put("loudness", it) }
+                d.loudnessDb?.let {
+                    put("loudness", it)
+                    put(BASE, -14)
+                }
                 d.from?.let { put("from", it) }
                 d.song?.let { put("song", TrackJson.encode(it)) }
                 if (d.auto) put("auto", true)
@@ -70,7 +90,7 @@ object DownloadsJson {
 
     fun decode(v: JsonElement?): List<Downloaded> = v.items.mapNotNull { e ->
         val track = TrackJson.decode(e["track"]) ?: return@mapNotNull null
-        Downloaded(
+        val d = Downloaded(
             track = track,
             at = e["at"].long ?: 0,
             listId = e["list"].str,
@@ -81,6 +101,7 @@ object DownloadsJson {
             song = TrackJson.decode(e["song"]),
             auto = e["auto"].bool == true,
         )
+        if (e[BASE] == null) d.copy(loudnessDb = unmarkedLoudness(d)) else d
     }.distinctBy { it.id }.sortedByDescending { it.at }
 
     /** [list] with [d] in it (asked again: it keeps its place in time unless [d] is newer). One the listener asked for, before or now, is theirs. */

@@ -126,6 +126,18 @@ class SmartDownloadsWaitTest {
         until("it to be wanted again") { offline.leftOut.ids.value.isEmpty() }
     }
 
+    /** Nothing says any more that the video is that song once it is gone from the list. */
+    @Test
+    fun aVideoDroppedForTheListenersSongStaysAway() {
+        offline.download(listOf(Track("song", "Song")))
+        offline.download(listOf(Track("video", "Video", musicVideo = true), Track("old", "Old")), auto = true)
+        offline.index.finish("video", "audio/mp4", 9, null, song = Track("song", "Song"))
+        until("the video's song to be known") { offline.index["video"]?.song != null }
+        offline.smart(SmartDownloads.Plan(emptyList(), setOf("video", "old")))
+        assertEquals(listOf("song"), offline.index.entries.value.map { it.id })
+        until("only the video to be left out") { offline.leftOut.ids.value == listOf("video") }
+    }
+
     @Test
     fun aSongThatBecameTheListenersIsNotDropped() {
         offline.download(listOf(Track("a", "A"), Track("b", "B")), auto = true)

@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.core.content.edit
+import io.github.grapedjuice.ytmrs.CoverClips
 import io.github.grapedjuice.ytmrs.R
+import io.github.grapedjuice.ytmrs.innertube.AnimatedCovers
 import io.github.grapedjuice.ytmrs.innertube.Card
 import io.github.grapedjuice.ytmrs.innertube.HomePage
 import io.github.grapedjuice.ytmrs.innertube.InnerTube
@@ -38,14 +40,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.net.ConnectException
 import java.net.UnknownHostException
 
@@ -166,6 +171,22 @@ class AppModel private constructor(context: Context) {
     val lyrics = LyricsModel(context, api, scope)
     /** Links, credits and Related. */
     val lookup = Lookup(api) { services.elsewhere }
+
+    private val coverFolder by lazy { File(context.cacheDir, "covers") }
+
+    /** Made on the IO pool, where it is first used: finding the cache folder reads the disk. */
+    private val animatedCovers by lazy { AnimatedCovers(services.http, File(coverFolder, "index.json"), File(coverFolder, "clips")) }
+
+    /** The clips that play in place of covers in Now Playing. */
+    val coverClips = CoverClips(
+        kept = { song, side -> io { animatedCovers.kept(song, side) } },
+        find = { song -> io { animatedCovers.find(song) } },
+        load = { url, side -> io { animatedCovers.load(url, side) } },
+        album = { id -> lookup.song(id)?.album?.name },
+        metered = services::isMetered,
+        folder = { coverFolder },
+    )
+
     /** Last.fm and ListenBrainz: signing in and out. */
     val connections = ConnectionsModel(context, services.scrobbler)
     /** Recognizing a song with the microphone; made when its sheet first opens. */
@@ -454,6 +475,16 @@ class AppModel private constructor(context: Context) {
                 at = now
             }
         }
+
+        // A downloaded song's lyrics come along, when and where downloads run.
+        scope.launch {
+            val offline = services.offline
+            offline.index.loaded()
+            val allowed = combine(services.online, offline.ready, offline.notMet) { online, ready, notMet -> online && ready && notMet == 0 }
+                .stateIn(this, SharingStarted.Eagerly, false)
+            val songs = combine(offline.index.entries, offline.smartHeld, ::mayAskLyrics).stateIn(this, SharingStarted.Eagerly, emptyList())
+            LyricsForDownloads(songs, allowed, lyrics::keep).run()
+        }
     }
 
     private suspend fun updateSmartDownloads(count: Int) {
@@ -462,12 +493,14 @@ class AppModel private constructor(context: Context) {
         offline.index.loaded()
         offline.likedIds.loaded()
         offline.leftOut.loaded()
+        offline.dislikedIds.loaded()
+        library.local.loaded.await()
         services.hidden.loaded.await()
         val plays = services.listening.plays()
         val leftOut = offline.leftOut.ids.value.toSet()
         val hidden = services.hidden.state.value
         val noExplicit = prefs.hideExplicit.value
-        val disliked = library.disliked.value
+        val disliked = library.disliked.value + offline.dislikedIds.ids.value
         val liked = if (prefs.downloadLiked.value) offline.likedIds.ids.value.toSet() else emptySet()
         val downloads = offline.index.entries.value
         val busy = offline.inUse

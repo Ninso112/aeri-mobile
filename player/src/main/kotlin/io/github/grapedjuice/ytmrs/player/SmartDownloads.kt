@@ -58,6 +58,8 @@ object SmartDownloads {
         if (plays.isEmpty()) return Plan(emptyList(), emptySet())
         val (auto, own) = downloads.partition { it.auto }
         val owned = own.flatMapTo(HashSet()) { it.names }
+        // A music video whose song the listener has goes, and isn't fetched again.
+        owned += auto.filter { d -> d.names.any { it in owned } }.flatMap { it.names }
         val ranked = ranked(plays, now).filter { !out(it) }
         val picks = ranked.asSequence().filter { it.id !in owned && it.id !in wanted }.take(count).toList()
         val picked = picks.mapTo(HashSet()) { it.id }
