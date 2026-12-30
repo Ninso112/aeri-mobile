@@ -40,6 +40,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.io.IOException
@@ -87,9 +88,40 @@ class Offline internal constructor(private val context: Context, private val ser
      */
     val leftOut = LikedIds { File(dir, "smart_left_out.json") }
 
-    /** Lists as loaded from the account: their records follow ([DownloadedListsJson.seen]). */
-    fun seenLists(seen: List<DownloadedList>) {
-        if (seen.isNotEmpty()) index.whenLoaded { lists.seen(seen, it) }
+    /**
+     * Lists as loaded from the account: their records follow ([DownloadedListsJson.seen]). With
+     * their [tracks], the songs that joined a list kept downloaded are downloaded ([joined]). Only
+     * those: one taken off the phone stays off.
+     */
+    fun seenLists(seen: List<DownloadedList>, tracks: List<Track> = emptyList()) {
+        if (seen.isEmpty()) return
+        index.whenLoaded { downloads ->
+            lists.seen(seen, downloads) { listId, joined ->
+                val new = tracks.filter { it.id in joined }
+                main.post { joined(listId, new) }
+            }
+        }
+    }
+
+    /** Songs that joined the list [listId], kept downloaded: too many to download without a word. */
+    class Joined(val listId: String, val tracks: List<Track>)
+
+    private val _askJoined = MutableStateFlow<List<Joined>>(emptyList())
+
+    /** What to ask about before it is downloaded, until it is [asked]. Its songs are not new again, whatever the answer. */
+    val askJoined: StateFlow<List<Joined>> = _askJoined.asStateFlow()
+
+    fun asked(joined: Joined) = _askJoined.update { it - joined }
+
+    /**
+     * Downloads [tracks], new in the list [listId], which is kept downloaded; [ASK_JOINED] and more
+     * ask first. The listener's own are here already; what Smart downloads has becomes theirs.
+     */
+    @MainThread
+    fun joined(listId: String, tracks: List<Track>) {
+        val (auto, new) = tracks.filter { index[it.id]?.auto != false }.partition { index[it.id] != null }
+        download(auto, listId)
+        if (new.size < ASK_JOINED) download(new, listId) else _askJoined.update { it + Joined(listId, new) }
     }
 
     private fun pruneLists() = index.whenLoaded { lists.prune { index.entries.value.mapTo(HashSet()) { it.id } } }
@@ -417,6 +449,9 @@ class Offline internal constructor(private val context: Context, private val ser
         /** Songs downloaded at once, as the desktop app does. */
         const val AT_ONCE = 2
         private const val POLL_MS = 700L
+
+        /** So many songs new at once in a list kept downloaded ask first ([joined]). */
+        const val ASK_JOINED = 50
 
         /** Why Media3 holds a download of Smart downloads: no unmetered network. */
         private const val HELD = 1
