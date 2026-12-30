@@ -492,6 +492,11 @@ internal class ResolvingDownloader(
     private var askedAgain = 0
 
     override fun download(progressListener: Downloader.ProgressListener?) {
+        fetch(progressListener)
+        services.downloadFiles.save(request.id) { cancelled }
+    }
+
+    private fun fetch(progressListener: Downloader.ProgressListener?) {
         val id = request.id
         val (format, quality) = Offline.parseRequestData(String(request.data))
         // The list may still be being read, after a restart.
