@@ -35,6 +35,10 @@
         <item quantity="one">%1$d Titel wird von diesem Handy entfernt. Online spielt er weiterhin.</item>
         <item quantity="other">%1$d Titel werden von diesem Handy entfernt. Online spielen sie weiterhin.</item>
     </plurals>
+    <plurals name="remove_all_downloads_body">
+        <item quantity="one">Dein einziger heruntergeladener Titel wird von diesem Handy entfernt. Online spielt er weiterhin.</item>
+        <item quantity="other">Alle deine Downloads, %1$d Titel, werden von diesem Handy entfernt. Online spielen sie weiterhin.</item>
+    </plurals>
 
     <!-- Adding songs to playlists. -->
     <plurals name="add_n_songs_title">

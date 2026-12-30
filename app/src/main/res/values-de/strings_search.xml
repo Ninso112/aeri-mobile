@@ -17,4 +17,17 @@
     <!-- All kinds of results rather than one. -->
     <string name="look_everywhere">Alles</string>
     <string name="your_library">Deine Mediathek</string>
+
+    <!-- The results: the words they are for, "Show all" said with its heading, and listeners' playlists. -->
+    <string name="showing_results_for">Ergebnisse für „%1$s“</string>
+    <string name="did_you_mean_words">Meintest du „%1$s“?</string>
+    <string name="show_all_of">Alle anzeigen: %1$s</string>
+    <string name="community_playlists">Community-Playlists</string>
+
+    <!-- Where a search looks (Library and Uploads beside it), a search there that found nothing, and past searches among the suggestions. -->
+    <string name="search_tab_music">YT Music</string>
+    <string name="no_results_in_library">Keine Ergebnisse für „%1$s“ in deiner Mediathek</string>
+    <string name="no_results_in_uploads">Keine Ergebnisse für „%1$s“ in deinen Uploads</string>
+    <string name="remove_past_search">„%1$s“ aus deinem Suchverlauf entfernen</string>
+    <string name="past_search_not_removed">Konnte nicht aus deinem Suchverlauf entfernt werden</string>
 </resources>

@@ -129,7 +129,9 @@
     <string name="retry">Erneut versuchen</string>
     <string name="error_offline">Du bist offline. Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="error_region">YouTube Music ist in deiner Region nicht verfügbar.</string>
+    <string name="liked_page_limit">Nach 500 Seiten pausiert. Versuche es erneut, um den Rest zu laden.</string>
     <string name="error_generic">Das konnte nicht geladen werden. Versuche es gleich noch einmal.</string>
+    <string name="error_whole_playlist">Die Playlist konnte nicht vollständig geladen werden.</string>
 
     <!-- Pages -->
     <string name="back">Zurück</string>
@@ -308,6 +310,8 @@
     <string name="set_about_detail">Aeri %1$s · Open Source</string>
     <string name="audio_quality">Audioqualität</string>
     <string name="audio_quality_detail">„Hoch“ sind 256 statt 128 kbit/s, für Konten mit YouTube Premium oder YouTube Music Premium, die damit starten. „Datensparen“ wählt die kleineren Streams. Gilt ab dem nächsten Titel.</string>
+    <string name="music_premium">Mein Konto hat YouTube Music Premium</string>
+    <string name="music_premium_detail">Aktivieren, wenn „Hoch“ keine 256 kbit/s liefert, obwohl du YouTube Premium oder YouTube Music Premium hast. Manche Titel gibt es nicht mit 256 kbit/s.</string>
     <string name="quality_high">Hoch</string>
     <string name="quality_standard">Standard</string>
     <string name="quality_saver">Datensparen</string>
