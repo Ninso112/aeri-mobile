@@ -27,20 +27,24 @@ import io.github.grapedjuice.ytmrs.player.RoomSize
 import io.github.grapedjuice.ytmrs.player.Tempo
 import kotlin.math.roundToInt
 
-/** The picked computer's speed and effects; null when the phone plays, or the computer does not say (an older one, or it has them off). */
+/**
+ * The speed the picked computer plays at: 1 in a jam, whatever is set there. Null when the phone plays,
+ * or the computer has no speed and effects to set (an older one, or it has them off).
+ */
 @Composable
-internal fun computerEffects(ui: Ui): LinkEffects? {
+internal fun computerSpeed(ui: Ui): Float? {
     val link by ui.player.link.now.collectAsState()
-    return link.chosen?.remote?.playing?.state?.effects
+    val state = link.chosen?.remote?.playing?.state
+    return state?.effects?.let { if (state.jam) 1f else it.speed }
 }
 
 /** "Speed and effects" in Now Playing's menu while a computer plays. */
 @Composable
 internal fun ComputerSpeedMenuItem(ui: Ui) {
-    val effects = computerEffects(ui) ?: return
+    val speed = computerSpeed(ui) ?: return
     MenuItem(
         Icons.Gauge, stringResource(R.string.speed_and_effects),
-        trailing = { Text(Tempo.times(effects.speed), color = Ytm.dim, style = tight(14.sp, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum")) },
+        trailing = { Text(Tempo.times(speed), color = Ytm.dim, style = tight(14.sp, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum")) },
     ) {
         ui.closeAll()
         ui.openSheet { ComputerSpeedSheet(ui) }

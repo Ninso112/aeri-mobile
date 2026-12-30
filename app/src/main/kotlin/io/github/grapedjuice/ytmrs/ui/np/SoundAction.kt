@@ -11,18 +11,18 @@ import io.github.grapedjuice.ytmrs.player.episode
 import io.github.grapedjuice.ytmrs.ui.ComputerSpeedSheet
 import io.github.grapedjuice.ytmrs.ui.Icons
 import io.github.grapedjuice.ytmrs.ui.SpeedSheet
-import io.github.grapedjuice.ytmrs.ui.computerEffects
+import io.github.grapedjuice.ytmrs.ui.computerSpeed
 
 /**
  * The song's sound: opens the speed sheet. There while "Speed and effects" is on, or the song that
- * plays is remembered with a sound of its own, or is an episode. While a computer plays, it opens
- * that one's.
+ * plays is remembered with a sound of its own, or is an episode. While a computer's player is shown,
+ * it opens that one's.
  */
 internal val soundAction = NpAction { scene ->
     val ui = scene.ui
-    val there = computerEffects(ui)
-    if (there != null && !scene.empty) {
-        val words = there.speed.takeIf { it != 1f }?.let(Tempo::times)
+    val there = computerSpeed(ui)
+    if (there != null && scene.away && !scene.empty) {
+        val words = there.takeIf { it != 1f }?.let(Tempo::times)
         return@NpAction NpButton(Icons.Gauge, stringResource(R.string.set_sound), words = words) { ui.openSheet { ComputerSpeedSheet(ui) } }
     }
     val services = YtmServices.get(LocalContext.current)
