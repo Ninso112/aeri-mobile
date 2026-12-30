@@ -235,3 +235,10 @@ private fun ytimgParts(url: String): Pair<String, String>? {
  * end. YouTube Music's own playlists ("RDCLAK5uy_...") start with RD too but are fixed lists.
  */
 fun isEndlessMix(id: String): Boolean = id.startsWith("RD") && !id.startsWith("RDCLAK") && id != Podcasts.NEW
+
+/**
+ * Whether the playlist [id] is an artist's songs in the account's library ("MPLA" and their
+ * channel), the page behind "From your library" on theirs. It opens and plays as a playlist, but
+ * only the account sees it: it can't be saved, shared or pinned.
+ */
+fun isLibraryArtist(id: String): Boolean = id.startsWith("MPLA")

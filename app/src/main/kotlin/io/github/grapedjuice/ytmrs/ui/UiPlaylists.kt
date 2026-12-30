@@ -18,13 +18,13 @@ fun Ui.addToChoice(choice: PlaylistChoice, track: Track) {
         choice, track,
         duplicate = {
             ask(ConfirmAsk(string(R.string.already_in_playlist_title), string(R.string.already_in_playlist_body, track.title, choice.name), string(R.string.add_anyway)) {
-                library.addAnyway(choice, track, added = { keepAdded(choice.id, listOf(track)) }) { toast(it); pages.forgetPlaylist(choice.id) }
+                library.addAnyway(choice, track, added = { keepAdded(choice.id, listOf(track)) }) { toast(it); editor.refresh(choice.id) }
             })
         },
         added = { keepAdded(choice.id, listOf(track)) },
     ) {
         toast(it)
-        if (!choice.local) pages.forgetPlaylist(choice.id)
+        if (!choice.local) editor.refresh(choice.id)
     }
 }
 
@@ -33,7 +33,7 @@ fun Ui.addToChoices(choices: List<PlaylistChoice>, tracks: List<Track>) {
     if (choices.size == 1 && tracks.size == 1) return addToChoice(choices[0], tracks[0])
     library.addAll(choices, tracks, onAdded = { keepAdded(it.id, tracks) }) { words ->
         toast(words)
-        for (c in choices) if (!c.local) pages.forgetPlaylist(c.id)
+        for (c in choices) if (!c.local) editor.refresh(c.id)
     }
 }
 
