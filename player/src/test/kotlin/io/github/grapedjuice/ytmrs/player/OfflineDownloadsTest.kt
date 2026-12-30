@@ -150,10 +150,11 @@ class OfflineDownloadsTest {
         val files = phone.services.downloadFiles
         // No app has this folder.
         files.saveTo(android.provider.DocumentsContract.buildTreeDocumentUri("nobody.has.it", "root"))
-        val end = System.nanoTime() + 10_000_000_000L
+        val end = System.nanoTime() + 20_000_000_000L
         while (!files.state.value.on && System.nanoTime() < end) Thread.sleep(5)
         download("aaaaaaaaaaa")
         until(DownloadStatus.Done, "aaaaaaaaaaa")
+        while (!files.state.value.failed && System.nanoTime() < end) Thread.sleep(5)
         assertTrue(files.state.value.failed)
     }
 

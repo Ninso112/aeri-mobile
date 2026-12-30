@@ -21,9 +21,9 @@ import java.time.LocalDateTime
 /** What is asked of Android for a picked folder. */
 internal const val FOLDER_ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
-/** Gives the folder [old] back to Android, unless it is also the one [keptBy] something else: there is one permission for both. */
-internal fun letGoOfFolder(app: Context, old: String?, keptBy: String?) {
-    if (old == null || old == keptBy) return
+/** Gives the folder [old] back to Android, unless backups or downloads still go in it: there is one permission for both. */
+internal fun letGoOfFolder(app: Context, old: String) {
+    if (old == Backups.folder(app) || DownloadFiles.needs(app, old)) return
     try {
         app.contentResolver.releasePersistableUriPermission(Uri.parse(old), FOLDER_ACCESS)
     } catch (_: SecurityException) {
@@ -46,10 +46,11 @@ internal class BackupFolder(private val context: Context, private val tree: Uri)
     fun shownName(): String? = name() ?: tree.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')
 
     /**
-     * Saves a song of [size] bytes as [name], unless it is there: the same name and size, or that with the number
-     * Android adds for another of that name. What an earlier try left half written goes.
+     * Saves a song of [size] bytes as [name], unless it is there: that name, or that with the number Android
+     * adds for another of it, and the same size or as many bytes of [audio] (in a .m4a), whatever its
+     * cover and tags are by now. What an earlier try left half written goes.
      */
-    fun save(name: String, size: Long, body: (OutputStream) -> Unit) {
+    fun save(name: String, size: Long, audio: Long?, body: (OutputStream) -> Unit) {
         val files = try {
             list()
         } catch (e: Exception) {
@@ -58,9 +59,15 @@ internal class BackupFolder(private val context: Context, private val tree: Uri)
             emptyList()
         }
         val numbered = Regex(Regex.escape(name.substringBeforeLast('.')) + """( \(\d+\))?""" + Regex.escape("." + name.substringAfterLast('.')))
-        if (files.any { it.size == size && numbered.matches(it.name) }) return
+        if (files.any { numbered.matches(it.name) && (it.size == size || audio != null && audioOf(it.uri) == audio) }) return
         files.filter { it.name == BackupNames.partial(name) }.forEach { delete(it.uri) }
         write(name, body) { true }
+    }
+
+    private fun audioOf(file: Uri): Long? = try {
+        resolver.openInputStream(file)?.use(M4aFile::audioLength)
+    } catch (_: Exception) {
+        null
     }
 
     /**

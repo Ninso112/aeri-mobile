@@ -32,6 +32,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.concurrent.CountDownLatch
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -50,11 +51,15 @@ class DownloadFilesTest {
     private val offline get() = phone.services.offline
     private val files get() = phone.services.downloadFiles
     private val tree: Uri = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "root")
+    private val other: Uri = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "other")
 
     @Before
     fun start() {
         Folder.root = folder.root
         Folder.renames = true
+        Folder.hangs = null
+        folder.newFolder("root")
+        folder.newFolder("other")
         val info = ProviderInfo().apply {
             authority = AUTHORITY
             exported = true
@@ -92,25 +97,29 @@ class DownloadFilesTest {
         offline.index.finish(track.id, "audio/mp4", data.size.toLong(), null, song = song)
     }
 
-    private fun save(id: String, cancelled: () -> Boolean = { false }) = files.save(id, cancelled)
+    /** Has it saved, and waits until it is or can't be. */
+    private fun save(id: String) {
+        files.add(id)
+        until { files.waiting().isEmpty() }
+    }
 
-    private val saved get() = folder.root.list().orEmpty().sorted()
+    private fun saved(where: String = "root") = File(folder.root, where).list().orEmpty().sorted()
 
     @Test
     fun nothingIsSavedUntilItIsOn() {
         downloaded(SONG, AAC)
         save(SONG.id)
-        assertEquals(emptyList(), saved)
+        assertEquals(emptyList(), saved())
         turnOn()
         assertEquals("Music", files.state.value.folder)
         save(SONG.id)
-        assertEquals(listOf("Singer - Song.m4a"), saved)
+        assertEquals(listOf("Singer - Song.m4a"), saved())
         assertFalse(files.state.value.failed)
         files.setOn(false)
         until { !files.state.value.on }
-        downloaded(SONG.copy(id = "ccccccccccc", title = "Later"), AAC)
-        save("ccccccccccc")
-        assertEquals(listOf("Singer - Song.m4a"), saved)
+        downloaded(LATER, AAC)
+        save(LATER.id)
+        assertEquals(listOf("Singer - Song.m4a"), saved())
     }
 
     @Test
@@ -119,12 +128,12 @@ class DownloadFilesTest {
         downloaded(SONG, AAC)
         save(SONG.id)
         save(SONG.id)
-        assertEquals(listOf("Singer - Song.m4a"), saved)
+        assertEquals(listOf("Singer - Song.m4a"), saved())
         // Another song of the same name is.
         downloaded(SONG.copy(id = "bbbbbbbbbbb"), OTHER)
         save("bbbbbbbbbbb")
         save("bbbbbbbbbbb")
-        assertEquals(listOf("Singer - Song (1).m4a", "Singer - Song.m4a"), saved)
+        assertEquals(listOf("Singer - Song (1).m4a", "Singer - Song.m4a"), saved())
     }
 
     @Test
@@ -133,7 +142,7 @@ class DownloadFilesTest {
         val opus = byteArrayOf(0x1a, 0x45, 0xdf.toByte(), 0xa3.toByte()) + ByteArray(200_000) { it.toByte() }
         downloaded(SONG, opus)
         save(SONG.id)
-        assertContentEquals(opus, File(folder.root, "Singer - Song.webm").readBytes())
+        assertContentEquals(opus, File(folder.root, "root/Singer - Song.webm").readBytes())
     }
 
     @Test
@@ -141,7 +150,7 @@ class DownloadFilesTest {
         turnOn()
         downloaded(SONG.copy(title = "Song (Official Video)"), AAC, song = SONG.copy(id = "bbbbbbbbbbb"))
         save(SONG.id)
-        assertEquals(listOf("Singer - Song.m4a"), saved)
+        assertEquals(listOf("Singer - Song.m4a"), saved())
     }
 
     @Test
@@ -149,7 +158,7 @@ class DownloadFilesTest {
         turnOn()
         downloaded(SONG, AAC, auto = true)
         save(SONG.id)
-        assertEquals(emptyList(), saved)
+        assertEquals(emptyList(), saved())
     }
 
     @Test
@@ -162,16 +171,100 @@ class DownloadFilesTest {
         Folder.root = folder.root
         save(SONG.id)
         assertFalse(files.state.value.failed)
-        assertEquals(listOf("Singer - Song.m4a"), saved)
+        assertEquals(listOf("Singer - Song.m4a"), saved())
     }
 
     @Test
-    fun aCancelledOneLeavesNothingAndIsNoFailure() {
+    fun aSongRemovedMeanwhileLeavesNothingAndIsNoFailure() {
         turnOn()
         downloaded(SONG, AAC)
-        save(SONG.id) { true }
-        assertEquals(emptyList(), saved)
+        val hangs = Hang()
+        Folder.hangs = hangs
+        files.add(SONG.id)
+        hangs.reached.await()
+        offline.index.remove(SONG.id)
+        offline.cache.removeResource(SONG.id)
+        // The rest of it can't be read any more.
+        Folder.root = null
+        hangs.over.countDown()
+        until { files.waiting().isEmpty() }
         assertFalse(files.state.value.failed)
+    }
+
+    @Test
+    fun aFolderThatHangsHoldsUpNothingElse() {
+        turnOn()
+        downloaded(SONG, AAC)
+        downloaded(LATER, AAC)
+        val hangs = Hang()
+        Folder.hangs = hangs
+        // Returns, though the folder doesn't.
+        files.add(SONG.id)
+        hangs.reached.await()
+        Folder.hangs = null
+        files.saveTo(other)
+        until { files.state.value.folder == "other" }
+        files.add(LATER.id)
+        until { files.waiting().size == 1 }
+        assertEquals(listOf("Singer - Later.m4a"), saved("other"))
+        // The first is still on its way to where it was going, which it may: both folders are held.
+        assertTrue(held(tree))
+        hangs.over.countDown()
+        until { files.waiting().isEmpty() }
+        assertEquals(listOf("Singer - Song.m4a"), saved())
+        assertFalse(files.state.value.failed)
+        assertFalse(held(tree))
+        assertTrue(held(other))
+    }
+
+    @Test
+    fun aSongTheOldFolderDoesNotTakeGoesInTheNewOne() {
+        turnOn()
+        downloaded(SONG, AAC)
+        val hangs = Hang()
+        Folder.hangs = hangs
+        files.add(SONG.id)
+        hangs.reached.await()
+        files.saveTo(other)
+        until { files.state.value.folder == "other" }
+        File(folder.root, "root").deleteRecursively()
+        Folder.hangs = null
+        hangs.over.countDown()
+        until { files.waiting().isEmpty() }
+        assertEquals(listOf("Singer - Song.m4a"), saved("other"))
+        assertFalse(files.state.value.failed)
+    }
+
+    @Test
+    fun whatTheAppWasClosedOnIsSavedWhenItStartsAgain() {
+        turnOn()
+        downloaded(SONG, AAC)
+        context.getSharedPreferences("download_files", 0).edit().putString("waiting", "${SONG.id} $tree").commit()
+        File(folder.root, "root/Singer - Song.m4a.partial").writeBytes(ByteArray(10))
+        val anew = DownloadFiles(context, phone.services)
+        until { anew.waiting().isEmpty() }
+        assertEquals(listOf("Singer - Song.m4a"), saved())
+    }
+
+    @Test
+    fun aSongOfSmartDownloadsIsSavedOnceTheListenerDownloadsItToo() {
+        turnOn()
+        downloaded(SONG, AAC, auto = true)
+        save(SONG.id)
+        assertEquals(emptyList(), saved())
+        offline.own(listOf(SONG))
+        until { saved() == listOf("Singer - Song.m4a") }
+    }
+
+    @Test
+    fun otherTagsAreNoOtherFile() {
+        turnOn()
+        downloaded(SONG, AAC)
+        save(SONG.id)
+        offline.index.remove(SONG.id)
+        downloaded(SONG.copy(album = Link("A longer album than before", null)), AAC)
+        save(SONG.id)
+        assertEquals(listOf("Singer - Song.m4a"), saved())
     }
 
     @Test
@@ -180,19 +273,22 @@ class DownloadFilesTest {
         turnOn()
         downloaded(SONG, AAC)
         save(SONG.id)
-        assertEquals(listOf("Singer - Song.m4a"), saved)
+        assertEquals(listOf("Singer - Song.m4a"), saved())
     }
 
     @Test
-    fun theFolderIsKeptWhileTheOtherOneNeedsIt() {
-        fun held() = context.contentResolver.persistedUriPermissions.any { it.uri == tree }
+    fun theFolderIsKeptWhileBackupsNeedIt() {
         turnOn()
-        assertTrue(held())
-        letGoOfFolder(context, tree.toString(), keptBy = DownloadFiles.folder(context))
-        assertTrue(held())
-        letGoOfFolder(context, tree.toString(), keptBy = null)
-        assertFalse(held())
+        context.getSharedPreferences("backup", 0).edit().putString("folder", tree.toString()).commit()
+        files.saveTo(other)
+        until { files.state.value.folder == "other" }
+        assertTrue(held(tree))
+        context.getSharedPreferences("backup", 0).edit().clear().commit()
+        letGoOfFolder(context, tree.toString())
+        assertFalse(held(tree))
     }
+
+    private fun held(tree: Uri) = context.contentResolver.persistedUriPermissions.any { it.uri == tree }
 
     /** Hands on to [of]. Robolectric asks a provider the way from before Android 8, which documents don't answer. */
     class Asked : ContentProvider() {
@@ -208,11 +304,18 @@ class DownloadFilesTest {
         override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
     }
 
+    /** A folder that doesn't answer until it is [over]. */
+    class Hang {
+        val reached = CountDownLatch(1)
+        val over = CountDownLatch(1)
+    }
+
     /** A folder on the disk behind Android's documents. */
     class Folder : DocumentsProvider() {
         override fun onCreate() = true
 
-        private fun file(id: String): File = (root ?: throw FileNotFoundException("gone")).let { if (id == "root") it else File(it, id) }
+        /** Ids are paths: "root" and "other" are the folders. */
+        private fun file(id: String) = File(root ?: throw FileNotFoundException("gone"), id)
 
         private fun MatrixCursor.add(id: String) = apply {
             val f = file(id)
@@ -223,9 +326,9 @@ class DownloadFilesTest {
 
         private fun cursor(columns: Array<out String>?) = MatrixCursor(columns ?: arrayOf(Document.COLUMN_DOCUMENT_ID))
 
-        private fun free(name: String): String {
+        private fun free(folder: String, name: String): String {
             val at = name.lastIndexOf('.')
-            return generateSequence(0) { it + 1 }.map { if (it == 0) name else "${name.take(at)} ($it)${name.drop(at)}" }.first { !file(it).exists() }
+            return generateSequence(0) { it + 1 }.map { if (it == 0) name else "${name.take(at)} ($it)${name.drop(at)}" }.map { "$folder/$it" }.first { !file(it).exists() }
         }
 
         override fun queryRoots(projection: Array<out String>?): Cursor = cursor(projection)
@@ -233,30 +336,39 @@ class DownloadFilesTest {
         override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor = cursor(projection).add(documentId)
 
         override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor =
-            cursor(projection).apply { file(parentDocumentId).list().orEmpty().forEach { add(it) } }
+            cursor(projection).apply { file(parentDocumentId).list().orEmpty().forEach { add("$parentDocumentId/$it") } }
 
         override fun isChildDocument(parentDocumentId: String, documentId: String) = true
 
-        override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String = free(displayName).also { file(it).createNewFile() }
+        override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String = free(parentDocumentId, displayName).also { file(it).createNewFile() }
 
-        override fun renameDocument(documentId: String, displayName: String): String = free(displayName).also { file(documentId).renameTo(file(it)) }
+        override fun renameDocument(documentId: String, displayName: String): String = free(documentId.substringBefore('/'), displayName).also { if (!file(documentId).renameTo(file(it))) throw FileNotFoundException("gone") }
 
         override fun deleteDocument(documentId: String) {
             file(documentId).delete()
         }
 
-        override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =
-            ParcelFileDescriptor.open(file(documentId), ParcelFileDescriptor.parseMode(mode))
+        override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
+            hangs?.let {
+                it.reached.countDown()
+                it.over.await()
+            }
+            return ParcelFileDescriptor.open(file(documentId), ParcelFileDescriptor.parseMode(mode))
+        }
 
         companion object {
-            var root: File? = null
+            @Volatile var root: File? = null
             var renames = true
+
+            /** Opening a file waits for it. */
+            @Volatile var hangs: Hang? = null
         }
     }
 
     private companion object {
         const val AUTHORITY = "test.documents"
         val SONG = Track("aaaaaaaaaaa", "Song", listOf(Link("Singer", null)))
+        val LATER = SONG.copy(id = "ccccccccccc", title = "Later")
         val AAC = Fragmented.of(listOf(Fragmented.samples(100, 1)))
         val OTHER = Fragmented.of(listOf(Fragmented.samples(90, 2)))
     }

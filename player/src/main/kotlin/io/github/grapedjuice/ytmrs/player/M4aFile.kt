@@ -1,7 +1,10 @@
 package io.github.grapedjuice.ytmrs.player
 
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.EOFException
+import java.io.InputStream
 
 /** What a saved song says of itself in other apps. */
 internal class SongTags(val title: String, val artist: String, val albumArtist: String?, val album: String?, val trackNr: Int?, /** A JPEG or PNG. */ val cover: ByteArray?)
@@ -72,6 +75,30 @@ internal class M4aFile private constructor(val head: ByteArray, val audio: List<
             make(size, tags, read)
         } catch (_: NotPlain) {
             null
+        }
+
+        /** How many bytes of audio the .m4a [from] has, null when it can't be told. What is before the audio is skipped, not read. */
+        fun audioLength(from: InputStream): Long? {
+            val data = DataInputStream(from)
+            val head = ByteArray(8)
+            var first = true
+            while (true) {
+                try {
+                    data.readFully(head)
+                } catch (_: EOFException) {
+                    return null
+                }
+                val length = (head.int(0).toLong() and 0xffff_ffffL) - 8
+                if (length < 0 || first && head.kind(4) != "ftyp") return null
+                if (head.kind(4) == "mdat") return length
+                first = false
+                var left = length
+                while (left > 0) {
+                    val n = data.skip(left)
+                    // None skipped may be the end, or not.
+                    if (n > 0) left -= n else if (data.read() < 0) return null else left--
+                }
+            }
         }
 
         private fun make(size: Long, tags: SongTags, read: (Long, Int) -> ByteArray): M4aFile {

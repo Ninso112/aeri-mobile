@@ -198,13 +198,13 @@ class Backups private constructor(context: Context) {
                 _auto.value = _auto.value.copy(problem = BackupProblem.Unreachable)
                 return@launch
             }
-            if (old != tree.toString()) letGoOfFolder(app, old, keptBy = DownloadFiles.folder(app))
             prefs.edit {
                 putBoolean(ON, true).putString(FOLDER, tree.toString())
                 putString(FOLDER_NAME, BackupFolder(app, tree).shownName())
                 // A folder that has none yet gets one now.
                 if (old != tree.toString()) remove(LAST).remove(TRIED).remove(PROBLEM)
             }
+            if (old != null) letGoOfFolder(app, old)
             show()
             makeDue()
         }
