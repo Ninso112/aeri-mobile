@@ -71,9 +71,9 @@ class StartRadioTest {
     @Test
     fun theSongPlayingGoesOnWhereItIs() {
         player.startRadio(songs[1])
-        until("the radio") { queue == listOf(songs[1].id) }
+        // The radio and the play after it are two commands: the queue is there before the song plays.
+        until("the radio") { queue == listOf(songs[1].id) && own.playWhenReady }
         assertTrue(own.currentPosition >= AT, "at ${own.currentPosition}")
-        assertTrue(own.playWhenReady)
         assertEquals(SourceKind.Radio, phone.services.queueSettings.source.value?.kind)
     }
 
