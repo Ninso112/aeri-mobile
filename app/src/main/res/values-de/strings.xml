@@ -365,12 +365,32 @@
     <string name="license_text_failed">Dieser Text konnte nicht gelesen werden.</string>
     <string name="source_code">Quellcode</string>
     <string name="about_note">Aeri ist freie Software, gemacht von den Menschen, die daran mitwirken. Die App stammt nicht von Google oder YouTube und steht in keiner Verbindung zu ihnen.</string>
+    <string name="counting_downloads">Downloads werden gezählt…</string>
+    <plurals name="downloads_and_counting">
+        <item quantity="one">%1$s Download, und es werden mehr</item>
+        <item quantity="other">%1$s Downloads, und es werden mehr</item>
+    </plurals>
 
     <!-- Uploads -->
     <string name="no_uploads">Titel, die du zu YouTube Music hochlädst, erscheinen hier. Tippe auf „Hochladen“, um welche von diesem Handy hinzuzufügen.</string>
     <string name="delete_upload">Upload löschen</string>
     <string name="delete_upload_title">Upload löschen?</string>
     <string name="delete_upload_body">„%1$s“ wird aus deinen Uploads bei YouTube Music gelöscht. Das lässt sich nicht rückgängig machen.</string>
+    <string name="delete_uploads">Uploads löschen</string>
+    <string name="delete_uploads_title">Uploads löschen?</string>
+    <plurals name="delete_n_uploads_body">
+        <item quantity="one">%1$d Titel wird aus deinen Uploads bei YouTube Music gelöscht. Das lässt sich nicht rückgängig machen.</item>
+        <item quantity="other">%1$d Titel werden aus deinen Uploads bei YouTube Music gelöscht. Das lässt sich nicht rückgängig machen.</item>
+    </plurals>
+    <!-- How many of the picked songs (the second number, which decides the form) are still there. -->
+    <plurals name="uploads_not_deleted">
+        <item quantity="one">%1$d von %2$d Titel wurde nicht gelöscht</item>
+        <item quantity="other">%1$d von %2$d Titeln wurden nicht gelöscht</item>
+    </plurals>
+    <!-- Which of the picked songs is being deleted, of how many. -->
+    <string name="deleting_of">%1$d von %2$d wird gelöscht</string>
+    <string name="delete_progress">Fortschritt beim Löschen</string>
+    <string name="delete_stop">Stoppen</string>
     <string name="toast_upload_deleted">Aus Uploads gelöscht</string>
     <string name="upload_delete_failed">„%1$s“ konnte nicht gelöscht werden</string>
     <string name="upload_failed">Dieser Upload konnte nicht abgespielt werden</string>
@@ -513,6 +533,17 @@
     <string name="download_quality_detail">Die Bitrate, mit der Titel gespeichert werden. „Hoch“ sind 256 kbit/s, für Konten mit YouTube Premium oder YouTube Music Premium; alle anderen erhalten „Standard“.</string>
     <string name="download_liked">Titel mit „Gefällt mir“ herunterladen</string>
     <string name="download_liked_detail">Titel, die dir gefallen, werden sofort heruntergeladen. Beim Einschalten und bei jedem Start der App auch alle, die noch fehlen. Nur angemeldet; etwa 4 MB pro Titel.</string>
+    <string name="smart_downloads">Smart Downloads</string>
+    <string name="smart_downloads_detail">Behält die Titel, die du am meisten hörst, auf diesem Handy, ausgewählt nach deinem Hörverlauf. Beim Öffnen der App werden neue heruntergeladen und die entfernt, die du seltener hörst. Nur über WLAN. Titel, die du selbst herunterlädst, bleiben immer.</string>
+    <string name="smart_downloads_count">Anzahl der Titel</string>
+    <string name="smart_downloads_count_detail">Etwa 4 MB pro Titel. Deine eigenen Downloads zählen nicht mit.</string>
+    <string name="smart_downloads_off_title">Auch die Titel löschen?</string>
+    <plurals name="smart_downloads_off_body">
+        <item quantity="one">Smart Downloads wird ausgeschaltet. Es hat %d Titel heruntergeladen, den du behalten kannst.</item>
+        <item quantity="other">Smart Downloads wird ausgeschaltet. Es hat %d Titel heruntergeladen, die du behalten kannst.</item>
+    </plurals>
+    <string name="smart_downloads_delete">Löschen</string>
+    <string name="smart_downloads_keep">Behalten</string>
     <string name="toast_kept_downloaded">Wird aktuell gehalten: Titel, die dir gefallen, werden auch heruntergeladen</string>
     <string name="pick_up_queue">Warteschlange von anderen Geräten übernehmen</string>
     <string name="pick_up_queue_detail">Wenn hier nichts läuft, wird die Warteschlange geholt, die du zuletzt am Computer oder anderswo gehört hast, pausiert. Braucht Premium.</string>
@@ -541,6 +572,12 @@
     <!-- Editing the account's playlists, and the library. -->
     <string name="edit_playlist">Playlist bearbeiten</string>
     <string name="edit_playlist_description_hint">Optionale Beschreibung hinzufügen</string>
+    <string name="edit_playlist_picture_change">Bild ändern</string>
+    <string name="edit_playlist_picture_remove">Entfernen</string>
+    <!-- What a screen reader says for the button above. -->
+    <string name="edit_playlist_picture_remove_label">Bild entfernen</string>
+    <string name="edit_playlist_picture_unreadable">Das Bild konnte nicht gelesen werden</string>
+    <string name="edit_playlist_picture_failed">Das Bild konnte nicht geändert werden. Alles andere ist gespeichert.</string>
     <string name="edit_playlist_visibility">Sichtbarkeit</string>
     <string name="edit_playlist_visibility_unchanged">Unverändert. Wähle, wer sie sehen kann.</string>
     <string name="privacy_private">Privat</string>
@@ -645,6 +682,78 @@
     <string name="connection_failed">etwas ist schiefgelaufen. Versuche es erneut.</string>
     <string name="connection_error">%1$s: %2$s</string>
     <string name="connections_note">Eine Wiedergabe wird gesendet, sobald du die Hälfte des Titels oder 4 Minuten davon gehört hast. Was sich nicht senden lässt, wartet auf dem Handy und geht mit der nächsten Wiedergabe hinaus.</string>
+    <string name="discord">Discord</string>
+    <string name="discord_detail">Zeigt in deinem Discord-Profil, was du gerade hörst.</string>
+    <string name="discord_rich_presence">Rich Presence</string>
+    <string name="discord_show_when_paused">Bei Pause anzeigen</string>
+    <string name="discord_hide_details">Details ausblenden</string>
+    <string name="discord_reset">Zurücksetzen</string>
+    <string name="discord_reset_detail">Setzt die Einstellungen für Discord Rich Presence auf die Standardwerte zurück</string>
+    <string name="discord_preview">Vorschau</string>
+    <string name="discord_preview_none">Pausierte Titel werden nicht angezeigt.</string>
+    <string name="discord_profile_card">Profilkarte</string>
+    <string name="discord_member_list">Mitgliederliste</string>
+    <string name="discord_buttons_note">Nur andere sehen die Schaltflächen.</string>
+    <string name="discord_status_group">Discord-Status</string>
+    <string name="discord_status_text">Statustext</string>
+    <string name="discord_app_name">App-Name</string>
+    <string name="discord_app_name_hint">Ersetzt „Aeri“ in „Hört Aeri“. Leer lassen für den Originalnamen.</string>
+    <string name="discord_card_group">Discord-Karte</string>
+    <string name="discord_line_1">Zeile 1</string>
+    <string name="discord_line_2">Zeile 2</string>
+    <string name="discord_line_3">Zeile 3</string>
+    <string name="discord_badge">Abzeichen</string>
+    <string name="discord_show_timestamps">Zeit anzeigen</string>
+    <string name="discord_show_artwork">Albumcover anzeigen</string>
+    <string name="discord_link_line_1">Zeile 1 verlinken</string>
+    <string name="discord_link_line_1_detail">Ein Tipp auf Zeile 1 öffnet YouTube Music</string>
+    <string name="discord_link_line_2">Zeile 2 verlinken</string>
+    <string name="discord_link_line_2_detail">Ein Tipp auf Zeile 2 öffnet YouTube Music</string>
+    <string name="discord_link_artwork">Albumcover verlinken</string>
+    <string name="discord_link_artwork_detail">Ein Tipp auf das Albumcover öffnet YouTube Music</string>
+    <string name="discord_buttons_group">Discord-Schaltflächen</string>
+    <string name="discord_show_buttons">Schaltflächen anzeigen</string>
+    <string name="discord_first_button">Erste Schaltfläche</string>
+    <string name="discord_second_button">Zweite Schaltfläche</string>
+    <string name="discord_downloading">Discord-Komponente wird heruntergeladen…</string>
+    <string name="discord_download_title">Discord-Komponente herunterladen?</string>
+    <string name="discord_download_body">Lädt das Discord Social SDK (etwa 9 MB) von GitHub herunter, um Rich Presence anzuzeigen.</string>
+    <string name="discord_download_action">Herunterladen</string>
+    <string name="discord_connect">Verbinden</string>
+    <string name="discord_disconnect">Verbindung trennen</string>
+    <string name="discord_sign_in_detail">Mit Discord anmelden</string>
+    <string name="discord_signing_in">Anmeldung läuft…</string>
+    <string name="discord_connected_as">Verbunden als %1$s</string>
+    <string name="discord_connected">Verbunden</string>
+    <string name="discord_listen_together_note">Alle, die dein Profil sehen, können beitreten.</string>
+    <string name="discord_status_app_name">App-Name</string>
+    <string name="discord_status_line_1">Zeile 1</string>
+    <string name="discord_status_line_2">Zeile 2</string>
+    <string name="discord_status_both">Zeile 1 + Zeile 2</string>
+    <string name="discord_field_none">Nichts</string>
+    <string name="discord_field_song_title">Titelname</string>
+    <string name="discord_field_artist">Interpret</string>
+    <string name="discord_field_album">Album</string>
+    <string name="discord_badge_none">Keins</string>
+    <string name="discord_badge_artist">Interpretenfoto</string>
+    <string name="discord_badge_app">App-Symbol</string>
+    <string name="discord_button_none">Keine</string>
+    <string name="discord_button_song">Titel</string>
+    <string name="discord_button_song_label">Auf YouTube Music hören</string>
+    <string name="discord_button_artist">Interpret</string>
+    <string name="discord_button_artist_label">Zum Interpreten</string>
+    <string name="discord_button_album">Album</string>
+    <string name="discord_button_album_label">Zum Album</string>
+    <string name="discord_button_listen_together">Gemeinsam hören</string>
+    <string name="discord_paused">Pausiert</string>
+    <string name="discord_listening_to">Hört %1$s</string>
+    <string name="discord_error_download_failed">Download fehlgeschlagen</string>
+    <string name="discord_error_load_failed">Die Discord-Komponente konnte nicht geladen werden</string>
+    <string name="discord_error_state_mismatch">Die Antwort von Discord passt nicht zu dieser Anmeldung</string>
+    <string name="discord_error_sign_in_failed">Anmeldung bei Discord fehlgeschlagen</string>
+    <string name="discord_error_cancelled">Die Anmeldung bei Discord wurde abgebrochen.</string>
+    <string name="discord_error_session_expired">Die Discord-Sitzung ist abgelaufen. Melde dich erneut an.</string>
+    <string name="discord_error_no_browser">Kein Browser gefunden, um dich bei Discord anzumelden.</string>
 
     <!-- Settings > Updates. -->
     <string name="grp_updates">Updates</string>

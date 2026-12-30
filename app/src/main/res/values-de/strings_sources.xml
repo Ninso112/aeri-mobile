@@ -43,6 +43,8 @@
     <string name="sources_options">Optionen für %1$s</string>
     <string name="sources_allow_downloads">Downloads erlauben</string>
     <string name="sources_allow_downloads_detail">Titel, die du herunterlädst, können von dort kommen, wenn die Quelle es zulässt und „Von Quellen herunterladen“ an ist.</string>
+    <!-- The quality of a source that didn't say which one it gives by itself. -->
+    <string name="sources_quality_default">Wahl der Quelle</string>
     <string name="sources_test">Testen</string>
     <string name="sources_test_detail">Fragt sie nach einem Titel, wie beim Abspielen.</string>
     <string name="sources_answered">Diese Quelle hat geantwortet.</string>
