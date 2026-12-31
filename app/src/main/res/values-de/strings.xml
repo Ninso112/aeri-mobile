@@ -449,7 +449,7 @@
     <string name="download_format_detail">AAC läuft überall. Opus klingt bei gleicher Größe etwas besser; Titel ohne Opus kommen als AAC.</string>
     <string name="format_aac">AAC</string>
     <string name="format_opus">Opus</string>
-    <string name="downloads_note">Downloads bleiben in der App und spielen ohne Verbindung, ob angemeldet oder nicht. Sie werden entfernt, wenn du die App deinstallierst.</string>
+    <string name="downloads_note">Downloads bleiben in der App und spielen ohne Verbindung, ob angemeldet oder nicht. Sie werden entfernt, wenn du die App deinstallierst; als Dateien gespeicherte Titel bleiben.</string>
     <!-- Listen together (a jam). -->
     <string name="jam">Hörsession</string>
     <string name="nav_listen_together">Gemeinsam hören</string>
@@ -542,6 +542,11 @@
     <string name="smart_downloads_detail">Behält die Titel, die du am meisten hörst, auf diesem Handy, ausgewählt nach deinem Hörverlauf. Beim Öffnen der App werden neue heruntergeladen und die entfernt, die du seltener hörst. Nur über WLAN. Titel, die du selbst herunterlädst, bleiben immer.</string>
     <string name="smart_downloads_count">Anzahl der Titel</string>
     <string name="smart_downloads_count_detail">Etwa 4 MB pro Titel. Deine eigenen Downloads zählen nicht mit.</string>
+    <string name="download_files">Downloads als Dateien speichern</string>
+    <string name="download_files_detail">Titel, die du ab jetzt herunterlädst, werden auch in einem Ordner deiner Wahl gespeichert, damit andere Apps sie abspielen können. Das braucht doppelt so viel Platz, und die Dateien bleiben, wenn du einen Download entfernst. Am besten geht AAC: Opus-Dateien enthalten weder Titel noch Cover, und viele Musik-Apps zeigen sie nicht an. Smart Downloads werden nicht gespeichert.</string>
+    <string name="download_files_folder">Ordner für Dateien</string>
+    <string name="download_files_status">Neue Downloads werden hier gespeichert.</string>
+    <string name="download_files_failed">Der letzte Titel konnte hier nicht gespeichert werden. Prüfe, ob es den Ordner noch gibt und genug Platz frei ist.</string>
     <string name="smart_downloads_off_title">Auch die Titel löschen?</string>
     <plurals name="smart_downloads_off_body">
         <item quantity="one">Smart Downloads wird ausgeschaltet. Es hat %d Titel heruntergeladen, den du behalten kannst.</item>
