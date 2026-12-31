@@ -205,41 +205,61 @@ class DownloadFilesTest {
         files.saveTo(other)
         until { files.state.value.folder == "other" }
         files.add(LATER.id)
-        until { files.waiting().size == 1 }
-        assertEquals(listOf("Singer - Later.m4a"), saved("other"))
-        // The first is still on its way to where it was going, which it may: both folders are held.
+        until { files.waiting().isEmpty() }
+        // The one that hung goes in the new folder too, and is not left half written in the old one.
+        assertEquals(listOf("Singer - Later.m4a", "Singer - Song.m4a"), saved("other"))
         assertTrue(held(tree))
         hangs.over.countDown()
-        until { files.waiting().isEmpty() }
-        assertEquals(listOf("Singer - Song.m4a"), saved())
-        assertFalse(files.state.value.failed)
-        assertFalse(held(tree))
+        until { !held(tree) }
+        assertEquals(emptyList(), saved())
         assertTrue(held(other))
+        assertFalse(files.state.value.failed)
     }
 
     @Test
-    fun aSongTheOldFolderDoesNotTakeGoesInTheNewOne() {
+    fun turnedOffTheSongsStillWaitingAreNotSaved() {
         turnOn()
         downloaded(SONG, AAC)
+        downloaded(LATER, AAC)
         val hangs = Hang()
         Folder.hangs = hangs
         files.add(SONG.id)
+        files.add(LATER.id)
         hangs.reached.await()
-        files.saveTo(other)
-        until { files.state.value.folder == "other" }
-        File(folder.root, "root").deleteRecursively()
+        files.setOn(false)
+        until { !files.state.value.on }
+        assertEquals(emptyList(), files.waiting())
         Folder.hangs = null
         hangs.over.countDown()
-        until { files.waiting().isEmpty() }
-        assertEquals(listOf("Singer - Song.m4a"), saved("other"))
+        until { saved().isEmpty() }
+        // Nor once it is on again: only what is downloaded from then on.
+        files.setOn(true)
+        until { files.state.value.on }
+        downloaded(SONG.copy(id = "ddddddddddd", title = "Last"), AAC)
+        save("ddddddddddd")
+        assertEquals(listOf("Singer - Last.m4a"), saved())
         assertFalse(files.state.value.failed)
+    }
+
+    @Test
+    fun aFileCutOffIsReplaced() {
+        Folder.renames = false
+        turnOn()
+        downloaded(SONG, AAC)
+        save(SONG.id)
+        val file = File(folder.root, "root/Singer - Song.m4a")
+        val whole = file.readBytes()
+        file.writeBytes(whole.copyOf(whole.size - 1))
+        save(SONG.id)
+        assertEquals(listOf("Singer - Song.m4a"), saved())
+        assertContentEquals(whole, file.readBytes())
     }
 
     @Test
     fun whatTheAppWasClosedOnIsSavedWhenItStartsAgain() {
         turnOn()
         downloaded(SONG, AAC)
-        context.getSharedPreferences("download_files", 0).edit().putString("waiting", "${SONG.id} $tree").commit()
+        context.getSharedPreferences("download_files", 0).edit().putString("waiting", SONG.id).commit()
         File(folder.root, "root/Singer - Song.m4a.partial").writeBytes(ByteArray(10))
         val anew = DownloadFiles(context, phone.services)
         until { anew.waiting().isEmpty() }

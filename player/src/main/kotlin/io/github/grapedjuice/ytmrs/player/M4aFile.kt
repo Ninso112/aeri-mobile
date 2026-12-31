@@ -59,6 +59,9 @@ internal class M4aFile private constructor(val head: ByteArray, val audio: List<
     /** Not a file laid out the way YouTube's are. */
     private class NotPlain : Exception()
 
+    /** How many bytes of audio a file says it has, and whether they are all there. */
+    class Audio(val length: Long, val whole: Boolean)
+
     companion object {
         /** The most samples a chunk has: 32 of 1024 is under a second. Players that read a chunk at a time stutter at the edges of long ones. */
         private const val MAX_CHUNK = 32
@@ -77,8 +80,8 @@ internal class M4aFile private constructor(val head: ByteArray, val audio: List<
             null
         }
 
-        /** How many bytes of audio the .m4a [from] has, null when it can't be told. What is before the audio is skipped, not read. */
-        fun audioLength(from: InputStream): Long? {
+        /** The audio of the .m4a [from], null when it can't be told. */
+        fun audioIn(from: InputStream): Audio? {
             val data = DataInputStream(from)
             val head = ByteArray(8)
             var first = true
@@ -90,15 +93,21 @@ internal class M4aFile private constructor(val head: ByteArray, val audio: List<
                 }
                 val length = (head.int(0).toLong() and 0xffff_ffffL) - 8
                 if (length < 0 || first && head.kind(4) != "ftyp") return null
-                if (head.kind(4) == "mdat") return length
+                val whole = data.pass(length)
+                if (head.kind(4) == "mdat") return Audio(length, whole)
+                if (!whole) return null
                 first = false
-                var left = length
-                while (left > 0) {
-                    val n = data.skip(left)
-                    // None skipped may be the end, or not.
-                    if (n > 0) left -= n else if (data.read() < 0) return null else left--
-                }
             }
+        }
+
+        /** Goes past the next [n] bytes; false when there are fewer. A file can be skipped past its end, so the last one is read. */
+        private fun InputStream.pass(n: Long): Boolean {
+            var left = n
+            while (left > 0) {
+                val skipped = if (left > 1) skip(left - 1) else 0
+                if (skipped > 0) left -= skipped else if (read() < 0) return false else left--
+            }
+            return true
         }
 
         private fun make(size: Long, tags: SongTags, read: (Long, Int) -> ByteArray): M4aFile {

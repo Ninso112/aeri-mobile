@@ -23,7 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import okhttp3.Request
 import java.io.EOFException
 import java.io.IOException
-import java.io.OutputStream
+import java.io.InterruptedIOException
 import java.util.concurrent.ConcurrentHashMap
 
 /** Saving downloads as files, as Settings shows it. */
@@ -66,7 +66,7 @@ class DownloadFiles internal constructor(context: Context, private val services:
         }
     }
 
-    /** Turns it on, into the folder [tree] picked in Android's picker. Songs still waiting go in the one picked before. */
+    /** Turns it on, into the folder [tree] picked in Android's picker. Songs still waiting go there too: the one before may never have answered. */
     fun saveTo(tree: Uri) {
         scope.launch {
             val name = BackupFolder(app, tree).shownName()
@@ -75,7 +75,9 @@ class DownloadFiles internal constructor(context: Context, private val services:
                 try {
                     app.contentResolver.takePersistableUriPermission(tree, FOLDER_ACCESS)
                     prefs.edit { putBoolean(ON, true).putString(FOLDER, tree.toString()).putString(FOLDER_NAME, name).remove(FAILED) }
-                    if (old != null) letGoOfFolder(app, old)
+                    if (old != tree.toString()) waiting().forEach(::start)
+                    // A song on its way there still needs it, to take back what it wrote: see [save].
+                    if (old != null && turns[old]?.isLocked != true) letGoOfFolder(app, old)
                 } catch (_: SecurityException) {
                     prefs.edit { putBoolean(FAILED, true) }
                 }
@@ -84,10 +86,14 @@ class DownloadFiles internal constructor(context: Context, private val services:
         }
     }
 
+    /** Off, the songs still waiting are not saved any more. */
     fun setOn(on: Boolean) {
         scope.launch(switching) {
             synchronized(lock) {
-                prefs.edit { putBoolean(ON, on) }
+                prefs.edit {
+                    putBoolean(ON, on)
+                    if (!on) remove(WAITING)
+                }
                 show()
             }
         }
@@ -100,65 +106,70 @@ class DownloadFiles internal constructor(context: Context, private val services:
      */
     internal fun add(id: String) {
         if (ready(id) == null) return
-        val song = synchronized(lock) {
-            val tree = folder(app)?.takeIf { prefs.getBoolean(ON, false) } ?: return
-            Waiting(id, tree).also { keep(waiting() + it) }
+        synchronized(lock) {
+            if (folder(app) == null || !prefs.getBoolean(ON, false)) return
+            keep(waiting() + id)
+            start(id)
         }
-        start(song)
     }
 
     /** The song [id], when all of it is here and it is the listener's own. */
     private fun ready(id: String): Downloaded? = services.offline.index[id]?.takeIf { it.size > 0 && !it.auto }
 
-    private fun start(song: Waiting) {
-        scope.launch { turns.getOrPut(song.tree) { Mutex() }.withLock { save(song) } }
+    /** Saves the song [id] in the folder picked now, when it is its turn there. */
+    private fun start(id: String) {
+        val tree = folder(app) ?: return
+        scope.launch { turns.getOrPut(tree) { Mutex() }.withLock { save(id, tree) } }
     }
 
-    private fun save(song: Waiting) {
-        if (song !in waiting()) return
-        // Null when there is nothing to say: the song was removed meanwhile.
-        val saved = ready(song.id)?.let {
+    /** Whether the song [id] is still to go in [tree]: not once this was turned off, or another folder picked. */
+    private fun wanted(id: String, tree: String) = synchronized(lock) { folder(app) == tree && id in waiting() }
+
+    private fun save(id: String, tree: String) {
+        // Null when there is nothing to say: the song was removed meanwhile, or is not to go here any more.
+        val saved = ready(id)?.takeIf { wanted(id, tree) }?.let {
             try {
-                write(it, BackupFolder(app, Uri.parse(song.tree)))
+                write(it, BackupFolder(app, Uri.parse(tree))) { wanted(id, tree) }
                 true
             } catch (e: Throwable) {
                 Log.w(TAG, "a download could not be saved as a file: ${(e.cause ?: e).javaClass.simpleName}")
-                if (ready(song.id) == null) null else false
+                if (ready(id) == null) null else false
             }
         }
-        val again = synchronized(lock) {
-            val now = folder(app)
-            // The folder may be changed just because it doesn't work any more: the song goes in the new one then.
-            val next = if (saved == false && now != null && now != song.tree && prefs.getBoolean(ON, false)) Waiting(song.id, now) else null
-            keep(waiting() - song + listOfNotNull(next))
-            if (now != song.tree) letGoOfFolder(app, song.tree) else if (saved != null) prefs.edit { putBoolean(FAILED, !saved) }
-            show()
-            next
+        synchronized(lock) {
+            if (wanted(id, tree)) {
+                keep(waiting() - id)
+                if (saved != null) prefs.edit { putBoolean(FAILED, !saved) }
+                show()
+            }
+            if (folder(app) != tree) letGoOfFolder(app, tree)
         }
-        again?.let(::start)
     }
 
     /** The songs still to be saved, the first to go first. */
-    internal fun waiting(): List<Waiting> = synchronized(lock) { waiting(app) }
+    internal fun waiting(): List<String> = synchronized(lock) { prefs.getString(WAITING, null).orEmpty().lines().filter { it.isNotEmpty() } }
 
-    private fun keep(songs: List<Waiting>) = prefs.edit(commit = true) { putString(WAITING, songs.joinToString("\n") { "${it.id} ${it.tree}" }) }
+    private fun keep(ids: List<String>) = prefs.edit(commit = true) { putString(WAITING, ids.joinToString("\n")) }
 
-    private fun write(d: Downloaded, folder: BackupFolder) {
+    /** Stops, and leaves nothing behind, once the song is not [wanted] there any more. */
+    private fun write(d: Downloaded, folder: BackupFolder, wanted: () -> Boolean) {
         // What is heard: a music video kept as its song is that song.
         val track = d.song ?: d.track
         val plain = M4aFile.of(d.size, tagsOf(track, cover(track))) { at, n -> read(d.id, at, n) }
         val name = DownloadNames.of(track, DownloadNames.ending(read(d.id, 0, minOf(d.size, 64).toInt())))
         folder.save(name, plain?.size ?: d.size, plain?.let { p -> p.audio.sumOf { it.length } }) { out ->
+            fun copy(at: Long, n: Long) = pieces(d.id, at, n) { b, count ->
+                if (!wanted()) throw InterruptedIOException()
+                out.write(b, 0, count)
+            }
             if (plain == null) {
-                copy(d.id, 0, d.size, out)
+                copy(0, d.size)
             } else {
                 out.write(plain.head)
-                for (p in plain.audio) copy(d.id, p.at, p.length, out)
+                for (p in plain.audio) copy(p.at, p.length)
             }
         }
     }
-
-    private fun copy(id: String, at: Long, n: Long, out: OutputStream) = pieces(id, at, n) { b, count -> out.write(b, 0, count) }
 
     private fun tagsOf(t: Track, cover: ByteArray?) = SongTags(t.title, t.artistLine, t.artists.firstOrNull()?.name, t.album?.name, t.trackNr, cover)
 
@@ -214,9 +225,6 @@ class DownloadFiles internal constructor(context: Context, private val services:
         _state.value = SavedFiles(prefs.getBoolean(ON, false) && folder != null, folder, prefs.getBoolean(FAILED, false))
     }
 
-    /** The download [id], to be saved in the folder [tree]: the one picked when it was done. */
-    internal data class Waiting(val id: String, val tree: String)
-
     internal companion object {
         private const val TAG = "aeri"
         private const val ON = "on"
@@ -231,12 +239,6 @@ class DownloadFiles internal constructor(context: Context, private val services:
 
         /** The folder picked, on or not. */
         fun folder(app: Context): String? = prefsOf(app).getString(FOLDER, null)
-
-        private fun waiting(app: Context): List<Waiting> = prefsOf(app).getString(WAITING, null).orEmpty().lines()
-            .mapNotNull { l -> l.split(' ').takeIf { it.size == 2 }?.let { Waiting(it[0], it[1]) } }
-
-        /** Whether songs are saved in [tree], or still wait to be. */
-        fun needs(app: Context, tree: String): Boolean = folder(app) == tree || waiting(app).any { it.tree == tree }
     }
 }
 

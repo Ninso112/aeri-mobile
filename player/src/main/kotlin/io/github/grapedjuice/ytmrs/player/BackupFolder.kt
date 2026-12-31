@@ -23,7 +23,7 @@ internal const val FOLDER_ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Inte
 
 /** Gives the folder [old] back to Android, unless backups or downloads still go in it: there is one permission for both. */
 internal fun letGoOfFolder(app: Context, old: String) {
-    if (old == Backups.folder(app) || DownloadFiles.needs(app, old)) return
+    if (old == Backups.folder(app) || old == DownloadFiles.folder(app)) return
     try {
         app.contentResolver.releasePersistableUriPermission(Uri.parse(old), FOLDER_ACCESS)
     } catch (_: SecurityException) {
@@ -59,13 +59,19 @@ internal class BackupFolder(private val context: Context, private val tree: Uri)
             emptyList()
         }
         val numbered = Regex(Regex.escape(name.substringBeforeLast('.')) + """( \(\d+\))?""" + Regex.escape("." + name.substringAfterLast('.')))
-        if (files.any { numbered.matches(it.name) && (it.size == size || audio != null && audioOf(it.uri) == audio) }) return
+        for (f in files.filter { numbered.matches(it.name) }) {
+            if (f.size == size) return
+            val there = audio?.let { audioOf(f.uri) }?.takeIf { it.length == audio } ?: continue
+            if (there.whole) return
+            // Cut off, in a folder that can't rename.
+            delete(f.uri)
+        }
         files.filter { it.name == BackupNames.partial(name) }.forEach { delete(it.uri) }
         write(name, body) { true }
     }
 
-    private fun audioOf(file: Uri): Long? = try {
-        resolver.openInputStream(file)?.use(M4aFile::audioLength)
+    private fun audioOf(file: Uri): M4aFile.Audio? = try {
+        resolver.openInputStream(file)?.use(M4aFile::audioIn)
     } catch (_: Exception) {
         null
     }
