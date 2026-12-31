@@ -449,7 +449,7 @@
     <string name="download_format_detail">AAC plays everywhere. Opus sounds a little better for its size; songs without it come as AAC.</string>
     <string name="format_aac">AAC</string>
     <string name="format_opus">Opus</string>
-    <string name="downloads_note">Downloads stay in the app and play without a connection, signed in or not. They are removed if you uninstall the app.</string>
+    <string name="downloads_note">Downloads stay in the app and play without a connection, signed in or not. They are removed if you uninstall the app; songs saved as files stay.</string>
     <!-- Listen together (a jam). -->
     <string name="jam">Jam</string>
     <string name="nav_listen_together">Listen together</string>
@@ -543,6 +543,11 @@
     <string name="smart_downloads_detail">Keeps the songs you play most on this phone, picked from your listening history. As you open the app, new ones are downloaded and the ones you play less are removed. On Wi-Fi only. Songs you download yourself always stay.</string>
     <string name="smart_downloads_count">Songs to keep</string>
     <string name="smart_downloads_count_detail">About 4 MB a song. Your own downloads don\'t count.</string>
+    <string name="download_files">Save downloads as files</string>
+    <string name="download_files_detail">Songs you download from now on are also saved in a folder you choose, for other apps to play. That takes up twice the space, and the files stay when you remove a download. AAC works best: Opus files have no title or cover in them, and many music apps don\'t list them. Smart downloads aren\'t saved.</string>
+    <string name="download_files_folder">Folder for files</string>
+    <string name="download_files_status">New downloads are saved here.</string>
+    <string name="download_files_failed">The last song couldn\'t be saved here. Check that the folder is still there and there is room.</string>
     <string name="smart_downloads_off_title">Delete the songs too?</string>
     <plurals name="smart_downloads_off_body">
         <item quantity="one">Smart downloads will be turned off. It downloaded %d song, which you can keep.</item>

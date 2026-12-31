@@ -322,7 +322,7 @@ class Offline internal constructor(private val context: Context, private val ser
     @MainThread
     fun own(tracks: List<Track>) {
         val ids = tracks.mapTo(HashSet()) { it.id }
-        index.own(ids)
+        index.own(ids, services.downloadFiles::add)
         leftOut.remove(ids)
     }
 
@@ -527,6 +527,11 @@ internal class ResolvingDownloader(
     private var askedAgain = 0
 
     override fun download(progressListener: Downloader.ProgressListener?) {
+        fetch(progressListener)
+        services.downloadFiles.add(request.id)
+    }
+
+    private fun fetch(progressListener: Downloader.ProgressListener?) {
         val id = request.id
         val (format, quality) = Offline.parseRequestData(String(request.data))
         // The list may still be being read, after a restart.

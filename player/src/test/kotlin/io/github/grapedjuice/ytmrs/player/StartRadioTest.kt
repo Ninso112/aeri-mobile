@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.player
 
 import androidx.annotation.OptIn
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
@@ -70,9 +71,16 @@ class StartRadioTest {
 
     @Test
     fun theSongPlayingGoesOnWhereItIs() {
+        // Kept as it happens: with no network the song soon fails to load, and the player stops again.
+        var played = false
+        own.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) played = true
+            }
+        })
         player.startRadio(songs[1])
         // The radio and the play after it are two commands: the queue is there before the song plays.
-        until("the radio") { queue == listOf(songs[1].id) && own.playWhenReady }
+        until("the radio") { queue == listOf(songs[1].id) && played }
         assertTrue(own.currentPosition >= AT, "at ${own.currentPosition}")
         assertEquals(SourceKind.Radio, phone.services.queueSettings.source.value?.kind)
     }

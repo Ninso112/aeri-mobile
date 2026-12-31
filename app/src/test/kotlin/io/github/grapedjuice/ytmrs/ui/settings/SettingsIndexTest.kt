@@ -66,6 +66,7 @@ class SettingsIndexTest {
         "HeadphonesPage.kt" to listOf("h.name"), // headphone_presets
         "LicensesPage.kt" to listOf("Icons.Shield"), // licenses: the license texts' rows
         "OwnPresets.kt" to listOf("p.name"), // save_preset
+        "StoragePage.kt" to listOf("name"), // download_files
         "UpdatesGroup.kt" to listOf("if (new != null) stringResource(R.string.update_name"), // check_for_updates
     )
 
@@ -141,6 +142,7 @@ class SettingsIndexTest {
         assertEquals(SettingsPage.Hidden to "set_hidden", first("hidden artists"))
         assertEquals(SettingsPage.Theme to "animated_covers", first("animated"))
         assertEquals(SettingsPage.Theme to "clips_on_wifi", first("only on wi"))
+        assertEquals(SettingsPage.Theme to "player_cover", first("full screen"))
     }
 
     @Test
