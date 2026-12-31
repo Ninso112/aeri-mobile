@@ -7,6 +7,11 @@
     <string name="reverb_detail">Titel klingen, als würden sie in einem Raum oder einer Halle gespielt. Nur du hörst den Hall: In Downloads ist er nicht enthalten.</string>
     <string name="less_reverb">Weniger Hall</string>
     <string name="more_reverb">Mehr Hall</string>
+    <string name="less_bass">Weniger Bass</string>
+    <string name="more_bass">Mehr Bass</string>
+    <!-- On that sheet while a computer plays; %1$s is the computer's name -->
+    <string name="computer_effects_detail">Ändert, wie es auf %1$s klingt. Der Klang deines Handys bleibt, wie er ist.</string>
+    <string name="computer_effects_jam">Auf %1$s gilt beim gemeinsamen Hören die normale Einstellung, damit alle dasselbe hören.</string>
     <string name="room_room">Raum</string>
     <string name="room_hall">Halle</string>
     <string name="room_big_hall">Große Halle</string>
