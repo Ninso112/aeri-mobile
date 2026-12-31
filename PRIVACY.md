@@ -32,7 +32,7 @@ My two servers run on Cloudflare, which may log requests. For Listen together, t
 
 - Sign-ins are encrypted. History, settings and downloads stay in the app and are left out of Android's cloud backup.
 - Backups you make are unencrypted files. Sign-ins are left out unless you include them; if you do, anyone with the file can use your accounts.
-- Songs saved as files, if you turn that on, go in the folder you choose. Any app allowed to read that folder can read them.
+- Songs saved as files, if you turn that on or save them yourself, go in the folder you choose. Any app allowed to read that folder can read them.
 - Uninstalling the app removes everything except backup files and songs you saved as files.
 
 Questions or problems: [open an issue](https://github.com/grapedjuice/aeri-mobile/issues).

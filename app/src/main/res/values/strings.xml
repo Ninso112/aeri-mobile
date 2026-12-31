@@ -432,6 +432,20 @@
     </plurals>
     <string name="toast_download_removed">Download removed</string>
     <string name="toast_download_canceled">Download canceled</string>
+    <string name="save_as_file">Save as file</string>
+    <string name="save_as_files">Save as files</string>
+    <plurals name="toast_saving_files">
+        <item quantity="one">Saving %d song as a file</item>
+        <item quantity="other">Saving %d songs as files</item>
+    </plurals>
+    <plurals name="toast_files_saved">
+        <item quantity="one">%d song saved as a file</item>
+        <item quantity="other">%d songs saved as files</item>
+    </plurals>
+    <plurals name="toast_files_failed">
+        <item quantity="one">Couldn\'t save %d song in the folder</item>
+        <item quantity="other">Couldn\'t save %d songs in the folder</item>
+    </plurals>
     <string name="cancel_download">Cancel download</string>
     <string name="no_downloads">Songs you download play without a connection.</string>
     <string name="offline_notice">Can\'t reach YouTube Music. Songs on this phone still play.</string>
@@ -547,6 +561,7 @@
     <string name="download_files_detail">Songs you download from now on are also saved in a folder you choose, for other apps to play. That takes up twice the space, and the files stay when you remove a download. AAC works best: Opus files have no title or cover in them, and many music apps don\'t list them. Smart downloads aren\'t saved.</string>
     <string name="download_files_folder">Folder for files</string>
     <string name="download_files_status">New downloads are saved here.</string>
+    <string name="download_files_by_hand">Songs you save as files go here.</string>
     <string name="download_files_failed">The last song couldn\'t be saved here. Check that the folder is still there and there is room.</string>
     <string name="smart_downloads_off_title">Delete the songs too?</string>
     <plurals name="smart_downloads_off_body">
