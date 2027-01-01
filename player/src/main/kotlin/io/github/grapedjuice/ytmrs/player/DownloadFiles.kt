@@ -2,7 +2,6 @@ package io.github.grapedjuice.ytmrs.player
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.content.edit
 import androidx.media3.common.util.UnstableApi
@@ -154,7 +153,7 @@ class DownloadFiles internal constructor(context: Context, private val services:
                 write(it, BackupFolder(app, Uri.parse(tree))) { wanted(id, tree) }
                 true
             } catch (e: Throwable) {
-                Log.w(TAG, "a download could not be saved as a file: ${(e.cause ?: e).javaClass.simpleName}")
+                AppLog.w(TAG, "a download could not be saved as a file: ${(e.cause ?: e).javaClass.simpleName}")
                 if (ready(id) == null) null else false
             }
         }
