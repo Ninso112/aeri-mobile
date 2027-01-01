@@ -141,6 +141,16 @@ class DownloadFilesTest {
     }
 
     @Test
+    fun anotherFolderLeavesItOff() {
+        turnOn()
+        files.setOn(false)
+        until { !files.state.value.on }
+        files.saveTo(other)
+        until { files.state.value.folder == "other" }
+        assertFalse(files.state.value.on)
+    }
+
+    @Test
     fun byHandAFolderThatFailsIsSaidForEachSong() {
         turnOn()
         downloaded(SONG, AAC)

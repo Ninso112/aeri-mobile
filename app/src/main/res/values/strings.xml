@@ -447,6 +447,8 @@
     <string name="toast_download_canceled">Download canceled</string>
     <string name="save_as_file">Save as file</string>
     <string name="save_as_files">Save as files</string>
+    <!-- Save as files, with only songs picked that are still downloading or failed -->
+    <string name="toast_no_files">These songs aren\'t downloaded yet</string>
     <plurals name="toast_saving_files">
         <item quantity="one">Saving %d song as a file</item>
         <item quantity="other">Saving %d songs as files</item>

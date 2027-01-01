@@ -67,12 +67,12 @@ class DownloadFiles internal constructor(context: Context, private val services:
         }
     }
 
-    /** Turns it on, into the folder [tree] picked in Android's picker. Songs still waiting go there too: the one before may never have answered. */
+    /** Into the folder [tree], picked in Android's picker. The first one turns it on, a later one leaves it on or off. Songs still waiting go there too: the one before may never have answered. */
     fun saveTo(tree: Uri) {
-        scope.launch { use(tree, turnOn = true) }
+        scope.launch { use(tree, firstTurnsOn = true) }
     }
 
-    private fun use(tree: Uri, turnOn: Boolean) {
+    private fun use(tree: Uri, firstTurnsOn: Boolean) {
         val name = BackupFolder(app, tree).shownName()
         synchronized(lock) {
             val old = folder(app)
@@ -80,7 +80,7 @@ class DownloadFiles internal constructor(context: Context, private val services:
                 app.contentResolver.takePersistableUriPermission(tree, FOLDER_ACCESS)
                 prefs.edit {
                     putString(FOLDER, tree.toString()).putString(FOLDER_NAME, name).remove(FAILED)
-                    if (turnOn) putBoolean(ON, true)
+                    if (firstTurnsOn && old == null) putBoolean(ON, true)
                 }
                 if (old != tree.toString()) waiting().forEach(::start)
                 // A song on its way there still needs it, to take back what it wrote: see [save].
@@ -98,7 +98,7 @@ class DownloadFiles internal constructor(context: Context, private val services:
      * that is not to be saved any more. The songs are saved even when the caller stops waiting.
      */
     suspend fun saveByHand(ids: List<String>, tree: Uri? = null): List<Boolean?> = scope.async {
-        if (tree != null) use(tree, turnOn = false)
+        if (tree != null) use(tree, firstTurnsOn = false)
         synchronized(lock) {
             if (folder(app) == null) return@async ids.map { false }
             val here = ids.filter { ready(it) != null }

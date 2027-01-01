@@ -75,6 +75,26 @@ class DownloadAsFileTest : OfflineScreens() {
         assertEquals(listOf(here.id, also.id), ui.filesToSave)
     }
 
+    /** Library › Downloaded also lists what is still on its way or failed. */
+    @Test
+    fun onlyFinishedOnesCount() {
+        app()
+        bar(here, online, download = false)
+        screen.onNodeWithContentDescription("Save as files").performClick()
+        settle()
+        assertEquals(listOf(here.id), ui.filesToSave)
+    }
+
+    @Test
+    fun withNoneFinishedItSaysSo() {
+        app()
+        bar(online, download = false)
+        screen.onNodeWithContentDescription("Save as files").performClick()
+        settle()
+        assertNull(ui.filesToSave)
+        assertEquals("These songs aren't downloaded yet", ui.toast?.text)
+    }
+
     /** One that isn't here yet: the rest of them can still be downloaded. */
     @Test
     fun pickedWithOneThatIsNotDownloadedTheyDownload() {

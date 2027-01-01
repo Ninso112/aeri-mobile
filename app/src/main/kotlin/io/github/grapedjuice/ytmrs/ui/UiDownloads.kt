@@ -213,9 +213,12 @@ private const val SAVE_SAID_MS = 700L
 /**
  * Saves the downloads [ids] as files for other apps, into the folder picked for them, or into [tree],
  * just picked; without one, asks for it first. Says how it went; where a folder doesn't take them,
- * with the way to another.
+ * with the way to another. Those not downloaded yet are left out.
  */
-internal fun Ui.saveAsFiles(ids: List<String>, tree: Uri? = null) {
+internal fun Ui.saveAsFiles(picked: List<String>, tree: Uri? = null) {
+    val ids = picked.filter { id -> offline.index[id].let { it != null && it.size > 0 } }
+    // A folder just picked is used all the same.
+    if (ids.isEmpty() && tree == null) return toast(string(R.string.toast_no_files))
     val files = YtmServices.get(context).downloadFiles
     if (tree == null && files.state.value.folder == null) {
         filesToSave = ids
