@@ -148,14 +148,13 @@ internal fun NavPill(selected: Tab, modifier: Modifier = Modifier, onSelect: (Ta
     }
 }
 
-/** How the tabs' names fit in the nav: their size, [label], and all the [room] there is where they had to get smaller. */
-internal class NavFit(val label: TextUnit, private val room: Dp?) {
+/** How the tabs' names fit in the nav: their size, [label], and the [room] there is for it. */
+internal class NavFit(val label: TextUnit, private val room: Dp) {
     /**
-     * How wide the nav is when its [longest] name is that wide. 312; wider only when large text makes a name
-     * too long for its third (the selected one and its icon need its width plus 30), and all the room there
-     * is once the names are smaller for it.
+     * How wide the nav is when its [longest] name is that wide. 312; wider when large text or a longer word
+     * makes the pill (the name's width plus 54) too long for its third, as far as there is [room].
      */
-    fun width(longest: Dp): Dp = room ?: max(312.dp, longest * 3 + 98.dp)
+    fun width(longest: Dp): Dp = max(312.dp, longest * 3 + 170.dp).coerceAtMost(room)
 }
 
 /** The size of the tabs' names here, and what that makes of the nav's width. */
@@ -171,7 +170,7 @@ internal fun navFit(): NavFit {
             val name = names.maxOf { measurer.measure(it, tight(13.5.sp, FontWeight.Bold), softWrap = false, maxLines = 1).size.width }.toDp()
             val full = 13.5.sp.toDp()
             val size = navLabelSize(name, full, room)
-            if (size < full) NavFit(size.toSp(), room) else NavFit(13.5.sp, null)
+            NavFit(if (size < full) size.toSp() else 13.5.sp, room)
         }
     }
 }

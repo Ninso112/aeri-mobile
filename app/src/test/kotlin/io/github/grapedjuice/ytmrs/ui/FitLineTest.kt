@@ -1,6 +1,7 @@
 package io.github.grapedjuice.ytmrs.ui
 
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,6 +36,15 @@ class FitLineTest {
     fun `the tabs' names keep their size where the nav has room for them`() {
         assertEquals(13.5.dp, navLabelSize(48.dp, 13.5.dp, 336.dp))
         assertEquals(20.dp, navLabelSize(79.dp, 20.dp, 336.dp))
+    }
+
+    @Test
+    fun `the nav is as wide as the pill needs for the longest name, and no wider than its room`() {
+        val fit = NavFit(13.5.sp, 387.dp)
+        assertEquals(312.dp, fit.width(47.dp))
+        // The pill is the name's width plus 54, and the thirds start 4 from the nav's edges.
+        assertEquals(((66 + 54) * 3 + 8).dp, fit.width(66.dp))
+        assertEquals(387.dp, fit.width(80.dp))
     }
 
     @Test
